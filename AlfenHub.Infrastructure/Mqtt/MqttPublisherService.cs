@@ -19,8 +19,11 @@ namespace AlfenHub.Infrastructure.Mqtt;
 /// </summary>
 internal sealed class MqttPublisherService : BackgroundService
 {
-    /// <summary>The loop wakes at least this often, so time-based work (heartbeat, source timeout) is never late by more.</summary>
-    internal static readonly TimeSpan TickInterval = TimeSpan.FromSeconds(1);
+    /// <summary>
+    /// The loop wakes at least this often, so time-based work (the minimum publish interval, the
+    /// heartbeat, the source timeout) is never late by more. A wake-up without a new snapshot is cheap.
+    /// </summary>
+    internal static readonly TimeSpan TickInterval = TimeSpan.FromMilliseconds(250);
 
     private static readonly TimeSpan ShutdownTimeout = TimeSpan.FromSeconds(5);
 

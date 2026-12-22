@@ -1,0 +1,253 @@
+using System.Text.Json;
+using AlfenHub.Domain.Charging;
+using AlfenHub.Domain.ValueObjects;
+using AlfenHub.Infrastructure.Mqtt;
+using AlfenHub.Tests.TestData;
+using Xunit;
+
+namespace AlfenHub.Tests.Mqtt;
+
+public class ChargerStateJsonTests
+{
+    /// <summary>Section 6.1 of the epic: the public interface. A change here is a breaking change.</summary>
+    private static readonly string[] SocketKeySuffixes =
+    [
+        "real_power_sum", "real_energy_delivered_sum", "mode3_state", "slave_max_current",
+        "actual_applied_max_current", "current_sum", "power_factor_sum", "frequency",
+        "apparent_power_sum", "reactive_power_sum", "real_energy_consumed_sum", "reactive_energy_sum",
+        "voltage_l1", "voltage_l2", "voltage_l3", "current_l1", "current_l2", "current_l3",
+        "real_power_l1", "real_power_l2", "real_power_l3", "charge_phases", "mode3_state_code",
+        "meter_state", "operative", "safe_current", "slave_max_current_valid",
+        "slave_max_current_accounted_for"
+    ];
+
+    private static readonly string[] StationKeys = ["station_temperature", "station_active_max_current"];
+
+    private static JsonElement Parse(string json) => JsonDocument.Parse(json).RootElement;
+
+    private static List<string> Keys(string json) => Parse(json).EnumerateObject().Select(property => property.Name).ToList();
+
+    [Fact]
+    public void Build_HoldsEveryCatalogueKey_StationFirst_InAFixedOrder()
+    {
+        var json = ChargerStateJson.Build(ChargerFactory.CreateSingleSocket());
+
+        var expected = StationKeys.Concat(SocketKeySuffixes.Select(suffix => $"socket1_{suffix}")).ToList();
+        Assert.Equal(expected, Keys(json));
+    }
+
+    [Fact]
+    public void Build_HoldsNoneOfTheTickingValues()
+    {
+        var keys = Keys(ChargerStateJson.Build(ChargerFactory.CreateDualSocket()));
+
+        // Uptime, the station clock, the meter timestamp and the setpoint's valid time change every second.
+        Assert.DoesNotContain(keys, key =>
+            key.Contains("uptime") || key.Contains("time") || key.Contains("clock") ||
+            key.Contains("timestamp") || key.Contains("valid_for"));
+    }
+
+    [Fact]
+    public void Build_IsTheSameTextForTheSameReadings()
+    {
+        var first = ChargerStateJson.Build(ChargerFactory.CreateSingleSocket());
+        var second = ChargerStateJson.Build(ChargerFactory.CreateSingleSocket());
+
+        Assert.Equal(first, second);
+    }
+
+    [Fact]
+    public void Build_WritesEnergyInKilowattHoursWithThreeDecimals()
+    {
+        var json = ChargerStateJson.Build(ChargerFactory.CreateSingleSocket(realEnergyDelivered: 1234d));
+
+        Assert.Contains("\"socket1_real_energy_delivered_sum\":1.234,", json);
+    }
+
+    [Fact]
+    public void Build_RoundsEnergyToThreeDecimals()
+    {
+        var json = ChargerStateJson.Build(ChargerFactory.CreateSingleSocket(realEnergyDelivered: 1234567.4999d));
+
+        Assert.Contains("\"socket1_real_energy_delivered_sum\":1234.567,", json);
+    }
+
+    [Fact]
+    public void Build_WritesTheChargingStateAsTextAndAsCode()
+    {
+        var json = ChargerStateJson.Build(ChargerFactory.CreateSingleSocket(mode3State: Mode3State.C2));
+
+        Assert.Contains("\"socket1_mode3_state\":\"charging\",", json);
+        Assert.Contains("\"socket1_mode3_state_code\":5,", json);
+    }
+
+    [Theory]
+    [InlineData(Mode3State.A, "disconnected", 1)]
+    [InlineData(Mode3State.B1, "connected", 2)]
+    [InlineData(Mode3State.B2, "waiting_for_vehicle", 3)]
+    [InlineData(Mode3State.C1, "waiting_for_charger", 4)]
+    [InlineData(Mode3State.C2, "charging", 5)]
+    [InlineData(Mode3State.D1, "waiting_for_charger_ventilation", 6)]
+    [InlineData(Mode3State.D2, "charging_ventilation", 7)]
+    [InlineData(Mode3State.E, "error", 8)]
+    [InlineData(Mode3State.F, "fault", 9)]
+    public void Build_ChargingStateValuesArePublicInterface(Mode3State state, string text, int code)
+    {
+        var root = Parse(ChargerStateJson.Build(ChargerFactory.CreateSingleSocket(mode3State: state)));
+
+        Assert.Equal(text, root.GetProperty("socket1_mode3_state").GetString());
+        Assert.Equal(code, root.GetProperty("socket1_mode3_state_code").GetInt32());
+        Assert.Equal(text, Mode3StateNames.Options[code - 1]);
+    }
+
+    [Fact]
+    public void Build_WritesPowerAsAWholeNumber()
+    {
+        var json = ChargerStateJson.Build(ChargerFactory.CreateSingleSocket(realPower: 3680.4f));
+
+        Assert.Contains("\"socket1_real_power_sum\":3680,", json);
+    }
+
+    [Fact]
+    public void Build_WritesACurrentWithOneDecimal_NotTheFloatNoise()
+    {
+        // (double)16.1f is 16.100000381469727: round after widening.
+        var json = ChargerStateJson.Build(
+            ChargerFactory.CreateSingleSocket(slaveMaxCurrent: 16.1f, actualAppliedMaxCurrent: 15.96f));
+
+        Assert.Contains("\"socket1_slave_max_current\":16.1,", json);
+        Assert.Contains("\"socket1_actual_applied_max_current\":16,", json);
+    }
+
+    [Fact]
+    public void Build_UsesTheUnitsAndDecimalsOfTheCatalogue()
+    {
+        var root = Parse(ChargerStateJson.Build(ChargerFactory.CreateSingleSocket()));
+
+        Assert.Equal(22, root.GetProperty("station_temperature").GetInt32()); // 21.5 °C, whole
+        Assert.Equal(32, root.GetProperty("station_active_max_current").GetDouble());
+        Assert.Equal(16, root.GetProperty("socket1_current_sum").GetDouble());
+        Assert.Equal(0.98, root.GetProperty("socket1_power_factor_sum").GetDouble());
+        Assert.Equal(50, root.GetProperty("socket1_frequency").GetDouble());
+        Assert.Equal(3730, root.GetProperty("socket1_apparent_power_sum").GetInt32());
+        Assert.Equal(20, root.GetProperty("socket1_reactive_power_sum").GetInt32());
+        Assert.Equal(0, root.GetProperty("socket1_real_energy_consumed_sum").GetDouble());
+        Assert.Equal(12, root.GetProperty("socket1_reactive_energy_sum").GetInt32());
+        Assert.Equal(230, root.GetProperty("socket1_voltage_l1").GetInt32());
+        Assert.Equal(231, root.GetProperty("socket1_voltage_l2").GetInt32());
+        Assert.Equal(229, root.GetProperty("socket1_voltage_l3").GetInt32());
+        Assert.Equal(5.3, root.GetProperty("socket1_current_l1").GetDouble());
+        Assert.Equal(1227, root.GetProperty("socket1_real_power_l1").GetInt32());
+        Assert.Equal(3, root.GetProperty("socket1_charge_phases").GetInt32());
+        Assert.Equal(5, root.GetProperty("socket1_meter_state").GetInt32());
+        Assert.True(root.GetProperty("socket1_operative").GetBoolean());
+        Assert.Equal(6, root.GetProperty("socket1_safe_current").GetDouble());
+        Assert.True(root.GetProperty("socket1_slave_max_current_valid").GetBoolean());
+        Assert.True(root.GetProperty("socket1_slave_max_current_accounted_for").GetBoolean());
+    }
+
+    [Fact]
+    public void Build_WritesAnUnknownValueAsNull_NeverZero()
+    {
+        var root = Parse(ChargerStateJson.Build(ChargerFactory.CreateSingleSocketWithUnknownReadings()));
+
+        string[] unknown =
+        [
+            "station_temperature", "station_active_max_current",
+            "socket1_real_power_sum", "socket1_real_energy_delivered_sum", "socket1_mode3_state",
+            "socket1_mode3_state_code", "socket1_slave_max_current", "socket1_actual_applied_max_current",
+            "socket1_current_sum", "socket1_power_factor_sum", "socket1_frequency",
+            "socket1_apparent_power_sum", "socket1_reactive_power_sum", "socket1_real_energy_consumed_sum",
+            "socket1_reactive_energy_sum", "socket1_voltage_l1", "socket1_voltage_l2", "socket1_voltage_l3",
+            "socket1_current_l1", "socket1_current_l2", "socket1_current_l3",
+            "socket1_real_power_l1", "socket1_real_power_l2", "socket1_real_power_l3", "socket1_safe_current"
+        ];
+
+        foreach (var key in unknown)
+        {
+            Assert.Equal(JsonValueKind.Null, root.GetProperty(key).ValueKind);
+        }
+    }
+
+    [Fact]
+    public void Build_APhaseTheMeterDoesNotReportIsNull_TheOthersAreNot()
+    {
+        var known = ChargerFactory.CreateSingleSocket().Sockets.Single();
+        var singlePhase = new Socket(
+            known.Id,
+            known.EnergyMeasurements with { VoltageL2N = null, VoltageL3N = null, CurrentL2 = null, RealPowerL3 = null },
+            known.Status);
+        var charger = Charger.FromSnapshot(new ElectricCurrent(16f), new Temperature(20f), 0, 1, [singlePhase]);
+
+        var root = Parse(ChargerStateJson.Build(charger));
+
+        Assert.Equal(230, root.GetProperty("socket1_voltage_l1").GetInt32());
+        Assert.Equal(JsonValueKind.Null, root.GetProperty("socket1_voltage_l2").ValueKind);
+        Assert.Equal(JsonValueKind.Null, root.GetProperty("socket1_voltage_l3").ValueKind);
+        Assert.Equal(JsonValueKind.Null, root.GetProperty("socket1_current_l2").ValueKind);
+        Assert.Equal(JsonValueKind.Null, root.GetProperty("socket1_real_power_l3").ValueKind);
+        Assert.Equal(3680, root.GetProperty("socket1_real_power_sum").GetInt32());
+    }
+
+    [Fact]
+    public void Build_ASingleSocketStationHasNoSocket2Keys()
+    {
+        var keys = Keys(ChargerStateJson.Build(ChargerFactory.CreateSingleSocket()));
+
+        Assert.DoesNotContain(keys, key => key.StartsWith("socket2_"));
+    }
+
+    [Fact]
+    public void Build_ATwoSocketStationAddsTheSocket2Keys()
+    {
+        var json = ChargerStateJson.Build(ChargerFactory.CreateDualSocket());
+        var root = Parse(json);
+
+        var expected = StationKeys
+            .Concat(SocketKeySuffixes.Select(suffix => $"socket1_{suffix}"))
+            .Concat(SocketKeySuffixes.Select(suffix => $"socket2_{suffix}"))
+            .ToList();
+        Assert.Equal(expected, Keys(json));
+        Assert.Equal(1840, root.GetProperty("socket2_real_power_sum").GetInt32());
+        Assert.Equal("connected", root.GetProperty("socket2_mode3_state").GetString());
+        Assert.Equal(0.567, root.GetProperty("socket2_real_energy_delivered_sum").GetDouble());
+    }
+
+    [Fact]
+    public void Build_WhenTheReadOfSocket2Failed_ItsKeysStayInTheJsonAsNull()
+    {
+        // The station reports two sockets, but only socket 1 could be read this cycle.
+        var socket1 = ChargerFactory.CreateSingleSocket().Sockets.Single();
+        var charger = Charger.FromSnapshot(new ElectricCurrent(32f), new Temperature(20f), 0, totalSockets: 2, [socket1]);
+
+        var root = Parse(ChargerStateJson.Build(charger));
+
+        Assert.Equal(3680, root.GetProperty("socket1_real_power_sum").GetInt32());
+        foreach (var suffix in SocketKeySuffixes)
+        {
+            Assert.Equal(JsonValueKind.Null, root.GetProperty($"socket2_{suffix}").ValueKind);
+        }
+    }
+
+    [Fact]
+    public void Catalogue_KeysAreUniqueAndSnakeCase()
+    {
+        var keys = MqttEntityCatalog.For(2).Select(entity => entity.Key).ToList();
+
+        Assert.Equal(keys.Count, keys.Distinct().Count());
+        Assert.All(keys, key => Assert.Matches("^[a-z0-9]+(_[a-z0-9]+)*$", key));
+    }
+
+    [Fact]
+    public void Catalogue_SocketCountFollowsTheStation()
+    {
+        Assert.Equal(1, MqttEntityCatalog.SocketCount(ChargerFactory.CreateSingleSocket()));
+        Assert.Equal(2, MqttEntityCatalog.SocketCount(ChargerFactory.CreateDualSocket()));
+
+        // Never fewer than one socket, never more than an Alfen station has - whatever the register says.
+        var none = Charger.FromSnapshot(null, null, 0, totalSockets: 0, []);
+        var nonsense = Charger.FromSnapshot(null, null, 0, totalSockets: ushort.MaxValue, []);
+        Assert.Equal(1, MqttEntityCatalog.SocketCount(none));
+        Assert.Equal(2, MqttEntityCatalog.SocketCount(nonsense));
+    }
+}

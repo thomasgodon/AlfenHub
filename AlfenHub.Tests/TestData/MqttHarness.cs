@@ -38,7 +38,23 @@ internal sealed class MqttHarness
 
     /// <summary>A session as the service creates one after every connect.</summary>
     public MqttSession CreateSession()
-        => new(Connection, OptionsWrapper, new ListLogger<MqttSession>(Log));
+        => new(Connection, Output, OptionsWrapper, Time, new ListLogger<MqttSession>(Log));
+
+    /// <summary>
+    /// A session on an established connection, driven by the test itself (no background service):
+    /// connect, start, and forget what was published so far.
+    /// </summary>
+    public async Task<MqttSession> StartSessionAsync()
+    {
+        await Connection.ConnectAsync(MqttConnectSettings.From(Options, Topics), CancellationToken.None);
+        var session = CreateSession();
+        await session.StartAsync(CancellationToken.None);
+        return session;
+    }
+
+    /// <summary>The polling loop hands over a snapshot, as after a successful poll.</summary>
+    public Task PollAsync(AlfenHub.Domain.Charging.Charger? charger = null)
+        => Output.PublishAsync(charger ?? ChargerFactory.CreateSingleSocket(), CancellationToken.None);
 
     /// <summary>
     /// Lets the background service run until the condition holds, moving the fake clock forward in
