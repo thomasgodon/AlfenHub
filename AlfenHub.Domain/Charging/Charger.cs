@@ -14,8 +14,8 @@ public sealed class Charger : AggregateRoot
     private readonly List<Socket> _sockets;
 
     private Charger(
-        ElectricCurrent stationActiveMaxCurrent,
-        Temperature temperature,
+        ElectricCurrent? stationActiveMaxCurrent,
+        Temperature? temperature,
         ushort ocppState,
         ushort totalSockets,
         IEnumerable<Socket> sockets,
@@ -46,8 +46,10 @@ public sealed class Charger : AggregateRoot
     }
 
     // --- Station status ---
-    public ElectricCurrent StationActiveMaxCurrent { get; }
-    public Temperature Temperature { get; }
+    /// <summary>Station-wide active maximum current; <c>null</c> when the charger did not report it.</summary>
+    public ElectricCurrent? StationActiveMaxCurrent { get; }
+    /// <summary>Controller board temperature; <c>null</c> when the charger did not report it.</summary>
+    public Temperature? Temperature { get; }
     public ushort OcppState { get; }
     public ushort TotalSockets { get; }
     public IReadOnlyCollection<Socket> Sockets => _sockets;
@@ -71,8 +73,8 @@ public sealed class Charger : AggregateRoot
     /// tests can construct minimal chargers.
     /// </summary>
     public static Charger FromSnapshot(
-        ElectricCurrent stationActiveMaxCurrent,
-        Temperature temperature,
+        ElectricCurrent? stationActiveMaxCurrent,
+        Temperature? temperature,
         ushort ocppState,
         ushort totalSockets,
         IEnumerable<Socket> sockets,

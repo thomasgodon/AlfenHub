@@ -19,12 +19,35 @@ public class ModbusRegisterExtensionsTests
         Assert.Equal(value, registers.ToFloat());
     }
 
-    [Fact]
-    public void ToFloat_MapsNaNToZero()
+    [Theory]
+    [InlineData(float.NaN)]
+    [InlineData(float.PositiveInfinity)]
+    [InlineData(float.NegativeInfinity)]
+    public void ToFloat_ReturnsNullForUnavailableRegister(float notFinite)
     {
-        // Word-swapped representation of float.NaN.
-        var nan = float.NaN.ToUshortArray();
-        Assert.Equal(0f, nan.ToFloat());
+        // Unknown stays unknown: never 0.
+        Assert.Null(notFinite.ToUshortArray().ToFloat());
+    }
+
+    [Fact]
+    public void ToFloat_ReturnsNullForNaNFill()
+    {
+        // 0xFFFF 0xFFFF is how the charger fills an unavailable FLOAT32; it decodes to a NaN.
+        Assert.Null(new ushort[] { 0xFFFF, 0xFFFF }.ToFloat());
+    }
+
+    [Theory]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    public void ToDouble_ReturnsNullForUnavailableRegister(double notFinite)
+    {
+        Assert.Null(EncodeDouble(notFinite).ToDouble());
+    }
+
+    [Fact]
+    public void ToDouble_ReturnsNullForNaNFill()
+    {
+        Assert.Null(new ushort[] { 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF }.ToDouble());
     }
 
     [Fact]
@@ -47,10 +70,26 @@ public class ModbusRegisterExtensionsTests
     [InlineData("1B", Mode3State.B1)]
     [InlineData("2C", Mode3State.C2)]
     [InlineData("E", Mode3State.E)]
-    [InlineData("??", Mode3State.F)]
+    [InlineData("F", Mode3State.F)]
     public void ToMode3State_DecodesStateString(string state, Mode3State expected)
     {
         Assert.Equal(expected, EncodeMode3State(state).ToMode3State());
+    }
+
+    [Theory]
+    [InlineData("??")]
+    [InlineData("")]
+    [InlineData("G")]
+    public void ToMode3State_ReturnsNullForUnknownStateString(string state)
+    {
+        // An unknown string is unknown, not "F" (fault).
+        Assert.Null(EncodeMode3State(state).ToMode3State());
+    }
+
+    [Fact]
+    public void ToMode3State_ReturnsNullForNaNFill()
+    {
+        Assert.Null(new ushort[] { 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF }.ToMode3State());
     }
 
     [Theory]

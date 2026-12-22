@@ -181,7 +181,8 @@ internal sealed class AlfenModbusGateway : IChargerGateway, IDisposable
         _modbusClient = CreateClient();
     }
 
-    private static Charger MapCharger(
+    // internal (not private) so the register → domain mapping can be unit-tested without a charger.
+    internal static Charger MapCharger(
         ushort[] productIdentificationRegisters,
         ushort[] stationStatusRegisters,
         IEnumerable<Socket> sockets)
@@ -195,8 +196,8 @@ internal sealed class AlfenModbusGateway : IChargerGateway, IDisposable
         var timeZoneOffset = TimeSpan.FromMinutes(productIdentificationRegisters.GetSection(178, 178, idStart, idEnd).ToShort());
 
         return Charger.FromSnapshot(
-            stationActiveMaxCurrent: new ElectricCurrent(stationStatusRegisters.GetSection(1100, 1101, stationStart, stationEnd).ToFloat()),
-            temperature: new Temperature(stationStatusRegisters.GetSection(1102, 1103, stationStart, stationEnd).ToFloat()),
+            stationActiveMaxCurrent: stationStatusRegisters.GetSection(1100, 1101, stationStart, stationEnd).ToElectricCurrent(),
+            temperature: stationStatusRegisters.GetSection(1102, 1103, stationStart, stationEnd).ToTemperature(),
             ocppState: stationStatusRegisters.GetSection(1104, 1104, stationStart, stationEnd).ToUshort(),
             totalSockets: stationStatusRegisters.GetSection(1105, 1105, stationStart, stationEnd).ToUshort(),
             sockets: sockets,
@@ -234,7 +235,7 @@ internal sealed class AlfenModbusGateway : IChargerGateway, IDisposable
         }
     }
 
-    private static Socket MapSocket(ushort[] energyRegisters, ushort[] statusRegisters, SocketId socketId)
+    internal static Socket MapSocket(ushort[] energyRegisters, ushort[] statusRegisters, SocketId socketId)
     {
         const int energyStart = AlfenModbusConstants.SocketEnergyMeasurementsStartAddress;
         const int energyEnd = AlfenModbusConstants.SocketEnergyMeasurementsEndAddress;
@@ -247,72 +248,72 @@ internal sealed class AlfenModbusGateway : IChargerGateway, IDisposable
             MeterLastValueTimestamp = energyRegisters.GetSection(301, 304, energyStart, energyEnd).ToMilliseconds(),
             MeterType = ToMeterType(energyRegisters.GetSection(305, 305, energyStart, energyEnd).ToUshort()),
 
-            VoltageL1N = new Voltage(energyRegisters.GetSection(306, 307, energyStart, energyEnd).ToFloat()),
-            VoltageL2N = new Voltage(energyRegisters.GetSection(308, 309, energyStart, energyEnd).ToFloat()),
-            VoltageL3N = new Voltage(energyRegisters.GetSection(310, 311, energyStart, energyEnd).ToFloat()),
-            VoltageL1L2 = new Voltage(energyRegisters.GetSection(312, 313, energyStart, energyEnd).ToFloat()),
-            VoltageL2L3 = new Voltage(energyRegisters.GetSection(314, 315, energyStart, energyEnd).ToFloat()),
-            VoltageL3L1 = new Voltage(energyRegisters.GetSection(316, 317, energyStart, energyEnd).ToFloat()),
+            VoltageL1N = energyRegisters.GetSection(306, 307, energyStart, energyEnd).ToVoltage(),
+            VoltageL2N = energyRegisters.GetSection(308, 309, energyStart, energyEnd).ToVoltage(),
+            VoltageL3N = energyRegisters.GetSection(310, 311, energyStart, energyEnd).ToVoltage(),
+            VoltageL1L2 = energyRegisters.GetSection(312, 313, energyStart, energyEnd).ToVoltage(),
+            VoltageL2L3 = energyRegisters.GetSection(314, 315, energyStart, energyEnd).ToVoltage(),
+            VoltageL3L1 = energyRegisters.GetSection(316, 317, energyStart, energyEnd).ToVoltage(),
 
-            CurrentN = new ElectricCurrent(energyRegisters.GetSection(318, 319, energyStart, energyEnd).ToFloat()),
-            CurrentL1 = new ElectricCurrent(energyRegisters.GetSection(320, 321, energyStart, energyEnd).ToFloat()),
-            CurrentL2 = new ElectricCurrent(energyRegisters.GetSection(322, 323, energyStart, energyEnd).ToFloat()),
-            CurrentL3 = new ElectricCurrent(energyRegisters.GetSection(324, 325, energyStart, energyEnd).ToFloat()),
-            CurrentSum = new ElectricCurrent(energyRegisters.GetSection(326, 327, energyStart, energyEnd).ToFloat()),
+            CurrentN = energyRegisters.GetSection(318, 319, energyStart, energyEnd).ToElectricCurrent(),
+            CurrentL1 = energyRegisters.GetSection(320, 321, energyStart, energyEnd).ToElectricCurrent(),
+            CurrentL2 = energyRegisters.GetSection(322, 323, energyStart, energyEnd).ToElectricCurrent(),
+            CurrentL3 = energyRegisters.GetSection(324, 325, energyStart, energyEnd).ToElectricCurrent(),
+            CurrentSum = energyRegisters.GetSection(326, 327, energyStart, energyEnd).ToElectricCurrent(),
 
-            PowerFactorL1 = new PowerFactor(energyRegisters.GetSection(328, 329, energyStart, energyEnd).ToFloat()),
-            PowerFactorL2 = new PowerFactor(energyRegisters.GetSection(330, 331, energyStart, energyEnd).ToFloat()),
-            PowerFactorL3 = new PowerFactor(energyRegisters.GetSection(332, 333, energyStart, energyEnd).ToFloat()),
-            PowerFactorSum = new PowerFactor(energyRegisters.GetSection(334, 335, energyStart, energyEnd).ToFloat()),
+            PowerFactorL1 = energyRegisters.GetSection(328, 329, energyStart, energyEnd).ToPowerFactor(),
+            PowerFactorL2 = energyRegisters.GetSection(330, 331, energyStart, energyEnd).ToPowerFactor(),
+            PowerFactorL3 = energyRegisters.GetSection(332, 333, energyStart, energyEnd).ToPowerFactor(),
+            PowerFactorSum = energyRegisters.GetSection(334, 335, energyStart, energyEnd).ToPowerFactor(),
 
-            Frequency = new Frequency(energyRegisters.GetSection(336, 337, energyStart, energyEnd).ToFloat()),
+            Frequency = energyRegisters.GetSection(336, 337, energyStart, energyEnd).ToFrequency(),
 
-            RealPowerL1 = new Power(energyRegisters.GetSection(338, 339, energyStart, energyEnd).ToFloat()),
-            RealPowerL2 = new Power(energyRegisters.GetSection(340, 341, energyStart, energyEnd).ToFloat()),
-            RealPowerL3 = new Power(energyRegisters.GetSection(342, 343, energyStart, energyEnd).ToFloat()),
-            RealPowerSum = new Power(energyRegisters.GetSection(344, 345, energyStart, energyEnd).ToFloat()),
+            RealPowerL1 = energyRegisters.GetSection(338, 339, energyStart, energyEnd).ToPower(),
+            RealPowerL2 = energyRegisters.GetSection(340, 341, energyStart, energyEnd).ToPower(),
+            RealPowerL3 = energyRegisters.GetSection(342, 343, energyStart, energyEnd).ToPower(),
+            RealPowerSum = energyRegisters.GetSection(344, 345, energyStart, energyEnd).ToPower(),
 
-            ApparentPowerL1 = new Power(energyRegisters.GetSection(346, 347, energyStart, energyEnd).ToFloat()),
-            ApparentPowerL2 = new Power(energyRegisters.GetSection(348, 349, energyStart, energyEnd).ToFloat()),
-            ApparentPowerL3 = new Power(energyRegisters.GetSection(350, 351, energyStart, energyEnd).ToFloat()),
-            ApparentPowerSum = new Power(energyRegisters.GetSection(352, 353, energyStart, energyEnd).ToFloat()),
+            ApparentPowerL1 = energyRegisters.GetSection(346, 347, energyStart, energyEnd).ToPower(),
+            ApparentPowerL2 = energyRegisters.GetSection(348, 349, energyStart, energyEnd).ToPower(),
+            ApparentPowerL3 = energyRegisters.GetSection(350, 351, energyStart, energyEnd).ToPower(),
+            ApparentPowerSum = energyRegisters.GetSection(352, 353, energyStart, energyEnd).ToPower(),
 
-            ReactivePowerL1 = new Power(energyRegisters.GetSection(354, 355, energyStart, energyEnd).ToFloat()),
-            ReactivePowerL2 = new Power(energyRegisters.GetSection(356, 357, energyStart, energyEnd).ToFloat()),
-            ReactivePowerL3 = new Power(energyRegisters.GetSection(358, 359, energyStart, energyEnd).ToFloat()),
-            ReactivePowerSum = new Power(energyRegisters.GetSection(360, 361, energyStart, energyEnd).ToFloat()),
+            ReactivePowerL1 = energyRegisters.GetSection(354, 355, energyStart, energyEnd).ToPower(),
+            ReactivePowerL2 = energyRegisters.GetSection(356, 357, energyStart, energyEnd).ToPower(),
+            ReactivePowerL3 = energyRegisters.GetSection(358, 359, energyStart, energyEnd).ToPower(),
+            ReactivePowerSum = energyRegisters.GetSection(360, 361, energyStart, energyEnd).ToPower(),
 
-            RealEnergyDeliveredL1 = new Energy(energyRegisters.GetSection(362, 365, energyStart, energyEnd).ToDouble()),
-            RealEnergyDeliveredL2 = new Energy(energyRegisters.GetSection(366, 369, energyStart, energyEnd).ToDouble()),
-            RealEnergyDeliveredL3 = new Energy(energyRegisters.GetSection(370, 373, energyStart, energyEnd).ToDouble()),
-            RealEnergyDeliveredSum = new Energy(energyRegisters.GetSection(374, 377, energyStart, energyEnd).ToDouble()),
+            RealEnergyDeliveredL1 = energyRegisters.GetSection(362, 365, energyStart, energyEnd).ToEnergy(),
+            RealEnergyDeliveredL2 = energyRegisters.GetSection(366, 369, energyStart, energyEnd).ToEnergy(),
+            RealEnergyDeliveredL3 = energyRegisters.GetSection(370, 373, energyStart, energyEnd).ToEnergy(),
+            RealEnergyDeliveredSum = energyRegisters.GetSection(374, 377, energyStart, energyEnd).ToEnergy(),
 
-            RealEnergyConsumedL1 = new Energy(energyRegisters.GetSection(378, 381, energyStart, energyEnd).ToDouble()),
-            RealEnergyConsumedL2 = new Energy(energyRegisters.GetSection(382, 385, energyStart, energyEnd).ToDouble()),
-            RealEnergyConsumedL3 = new Energy(energyRegisters.GetSection(386, 389, energyStart, energyEnd).ToDouble()),
-            RealEnergyConsumedSum = new Energy(energyRegisters.GetSection(390, 393, energyStart, energyEnd).ToDouble()),
+            RealEnergyConsumedL1 = energyRegisters.GetSection(378, 381, energyStart, energyEnd).ToEnergy(),
+            RealEnergyConsumedL2 = energyRegisters.GetSection(382, 385, energyStart, energyEnd).ToEnergy(),
+            RealEnergyConsumedL3 = energyRegisters.GetSection(386, 389, energyStart, energyEnd).ToEnergy(),
+            RealEnergyConsumedSum = energyRegisters.GetSection(390, 393, energyStart, energyEnd).ToEnergy(),
 
-            ApparentEnergyL1 = new Energy(energyRegisters.GetSection(394, 397, energyStart, energyEnd).ToDouble()),
-            ApparentEnergyL2 = new Energy(energyRegisters.GetSection(398, 401, energyStart, energyEnd).ToDouble()),
-            ApparentEnergyL3 = new Energy(energyRegisters.GetSection(402, 405, energyStart, energyEnd).ToDouble()),
-            ApparentEnergySum = new Energy(energyRegisters.GetSection(406, 409, energyStart, energyEnd).ToDouble()),
+            ApparentEnergyL1 = energyRegisters.GetSection(394, 397, energyStart, energyEnd).ToEnergy(),
+            ApparentEnergyL2 = energyRegisters.GetSection(398, 401, energyStart, energyEnd).ToEnergy(),
+            ApparentEnergyL3 = energyRegisters.GetSection(402, 405, energyStart, energyEnd).ToEnergy(),
+            ApparentEnergySum = energyRegisters.GetSection(406, 409, energyStart, energyEnd).ToEnergy(),
 
-            ReactiveEnergyL1 = new Energy(energyRegisters.GetSection(410, 413, energyStart, energyEnd).ToDouble()),
-            ReactiveEnergyL2 = new Energy(energyRegisters.GetSection(414, 417, energyStart, energyEnd).ToDouble()),
-            ReactiveEnergyL3 = new Energy(energyRegisters.GetSection(418, 421, energyStart, energyEnd).ToDouble()),
-            ReactiveEnergySum = new Energy(energyRegisters.GetSection(422, 425, energyStart, energyEnd).ToDouble()),
+            ReactiveEnergyL1 = energyRegisters.GetSection(410, 413, energyStart, energyEnd).ToEnergy(),
+            ReactiveEnergyL2 = energyRegisters.GetSection(414, 417, energyStart, energyEnd).ToEnergy(),
+            ReactiveEnergyL3 = energyRegisters.GetSection(418, 421, energyStart, energyEnd).ToEnergy(),
+            ReactiveEnergySum = energyRegisters.GetSection(422, 425, energyStart, energyEnd).ToEnergy(),
         };
 
         var status = new ChargingStatus
         {
             Availability = statusRegisters.GetSection(1200, 1200, statusStart, statusEnd).ToUshort(),
             Mode3State = statusRegisters.GetSection(1201, 1205, statusStart, statusEnd).ToMode3State(),
-            ActualAppliedMaxCurrent = new ElectricCurrent(statusRegisters.GetSection(1206, 1207, statusStart, statusEnd).ToFloat()),
+            ActualAppliedMaxCurrent = statusRegisters.GetSection(1206, 1207, statusStart, statusEnd).ToElectricCurrent(),
             // 1208-1209 = remaining valid time (UNSIGNED32, s); 1210-1211 = the max-current setpoint (FLOAT32, A).
             SlaveMaxCurrent = new MaxCurrentSetpoint(
-                new ElectricCurrent(statusRegisters.GetSection(1210, 1211, statusStart, statusEnd).ToFloat()),
+                statusRegisters.GetSection(1210, 1211, statusStart, statusEnd).ToElectricCurrent(),
                 statusRegisters.GetSection(1208, 1209, statusStart, statusEnd).ToTimespan()),
-            ActiveLoadBalancingSafeCurrent = new ElectricCurrent(statusRegisters.GetSection(1212, 1213, statusStart, statusEnd).ToFloat()),
+            ActiveLoadBalancingSafeCurrent = statusRegisters.GetSection(1212, 1213, statusStart, statusEnd).ToElectricCurrent(),
             ModbusSlaveReceivedSetPointAccountedFor = statusRegisters.GetSection(1214, 1214, statusStart, statusEnd).ToUshort(),
             ChargePhases = statusRegisters.GetSection(1215, 1215, statusStart, statusEnd).ToUshort(),
         };

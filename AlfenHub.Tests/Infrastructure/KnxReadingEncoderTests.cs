@@ -94,6 +94,52 @@ public class KnxReadingEncoderTests
     }
 
     [Fact]
+    public void Encode_SkipsUnknownValues()
+    {
+        var charger = ChargerFactory.CreateSingleSocketWithUnknownReadings();
+
+        var encoded = KnxReadingEncoder.Encode(charger).Select(reading => reading.Capability).ToList();
+
+        // No telegram for a value the charger did not report - never a 0.
+        Assert.DoesNotContain("Station.ActiveMaxCurrent", encoded);
+        Assert.DoesNotContain("Station.Temperature", encoded);
+        Assert.DoesNotContain("Socket1.VoltageL1N", encoded);
+        Assert.DoesNotContain("Socket1.CurrentSum", encoded);
+        Assert.DoesNotContain("Socket1.RealPowerSum", encoded);
+        Assert.DoesNotContain("Socket1.RealEnergyDeliveredSum", encoded);
+        Assert.DoesNotContain("Socket1.Mode3State", encoded);
+        Assert.DoesNotContain("Socket1.SlaveMaxCurrent", encoded);
+        Assert.DoesNotContain("Socket1.ActualAppliedMaxCurrent", encoded);
+
+        // Values that are not NaN-capable are still sent.
+        Assert.Contains("Station.NrOfSockets", encoded);
+        Assert.Contains("Socket1.MeterState", encoded);
+        Assert.Contains("Socket1.ChargePhases", encoded);
+    }
+
+    [Fact]
+    public void Encode_SkipsOnlyTheUnknownPhase()
+    {
+        var known = ChargerFactory.CreateSingleSocket().Sockets.Single();
+        var socket = new Socket(
+            known.Id,
+            known.EnergyMeasurements with { VoltageL2N = null },
+            known.Status);
+        var charger = Charger.FromSnapshot(
+            stationActiveMaxCurrent: new ElectricCurrent(32f),
+            temperature: new Temperature(20f),
+            ocppState: 0,
+            totalSockets: 1,
+            sockets: [socket]);
+
+        var encoded = KnxReadingEncoder.Encode(charger).Select(reading => reading.Capability).ToList();
+
+        Assert.Contains("Socket1.VoltageL1N", encoded);
+        Assert.DoesNotContain("Socket1.VoltageL2N", encoded);
+        Assert.Contains("Socket1.VoltageL3N", encoded);
+    }
+
+    [Fact]
     public void Encode_WithNoSockets_StillProducesStationCapabilities()
     {
         var charger = Charger.FromSnapshot(

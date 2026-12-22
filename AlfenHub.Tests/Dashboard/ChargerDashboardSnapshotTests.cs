@@ -81,6 +81,45 @@ public class ChargerDashboardSnapshotTests
     }
 
     [Fact]
+    public void FromCharger_MapsUnknownValuesToNull()
+    {
+        var charger = ChargerFactory.CreateSingleSocketWithUnknownReadings();
+
+        var snapshot = DashboardSnapshot.FromCharger(charger, knxEnabled: false, Timestamp);
+
+        Assert.Null(snapshot.StationActiveMaxCurrentA);
+        Assert.Null(snapshot.TemperatureC);
+
+        var socket = Assert.Single(snapshot.Sockets);
+        Assert.Null(socket.VoltageL1N);
+        Assert.Null(socket.CurrentSum);
+        Assert.Null(socket.RealPowerSum);
+        Assert.Null(socket.PowerFactorSum);
+        Assert.Null(socket.Frequency);
+        Assert.Null(socket.RealEnergyDeliveredKwh);
+        Assert.Null(socket.ReactiveEnergyKvarh);
+        Assert.Null(socket.Mode3State);
+        Assert.Null(socket.SlaveMaxCurrentA);
+        Assert.Null(socket.ActualAppliedMaxCurrentA);
+        Assert.Null(socket.ActiveLoadBalancingSafeCurrentA);
+    }
+
+    [Fact]
+    public void FromCharger_SerializesUnknownValuesAsJsonNull()
+    {
+        var charger = ChargerFactory.CreateSingleSocketWithUnknownReadings();
+        var snapshot = DashboardSnapshot.FromCharger(charger, knxEnabled: false, Timestamp);
+
+        var json = System.Text.Json.JsonSerializer.Serialize(
+            snapshot, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+
+        // The page renders null as "—".
+        Assert.Contains("\"temperatureC\":null", json);
+        Assert.Contains("\"realPowerSum\":null", json);
+        Assert.Contains("\"mode3State\":null", json);
+    }
+
+    [Fact]
     public void FromCharger_WithNoSockets_ProducesEmptySocketList()
     {
         var charger = Charger.FromSnapshot(

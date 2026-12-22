@@ -295,8 +295,9 @@
       return map[s] || { label: s || "—", cls: "idle" };
     }
 
+    // A value the charger did not report arrives as null and is shown as "—", without its unit.
     function row(k, v, unit) {
-      return `<div class="row"><span class="k">${k}</span><span class="v">${v}${unit ? `<small>${unit}</small>` : ""}</span></div>`;
+      return `<div class="row"><span class="k">${k}</span><span class="v">${v}${unit && v !== "—" ? `<small>${unit}</small>` : ""}</span></div>`;
     }
 
     function socketCard(s) {

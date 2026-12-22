@@ -1,5 +1,6 @@
 using AlfenHub.Domain.Charging;
 using AlfenHub.Domain.ValueObjects;
+using AlfenHub.Infrastructure.Alfen;
 
 namespace AlfenHub.Tests.TestData;
 
@@ -32,10 +33,25 @@ internal static class ChargerFactory
         return Build(totalSockets: 2, sockets: [socket1, socket2]);
     }
 
-    private static Charger Build(ushort totalSockets, IEnumerable<Socket> sockets) =>
+    /// <summary>
+    /// A single-socket charger whose every NaN-capable reading is unknown: what the hub sees when the
+    /// charger fills its measurement registers with 0xFFFF. Built through the real register mapping.
+    /// </summary>
+    public static Charger CreateSingleSocketWithUnknownReadings()
+        => Build(totalSockets: 1, sockets: [UnknownSocket(new SocketId(1))], stationValuesKnown: false);
+
+    /// <summary>A socket decoded from all-0xFFFF ("not available") register blocks.</summary>
+    public static Socket UnknownSocket(SocketId id) => AlfenModbusGateway.MapSocket(
+        NaNFill(AlfenModbusConstants.SocketEnergyMeasurementsRegisterCount),
+        NaNFill(AlfenModbusConstants.SocketStatusAndTransactionRegisterCount),
+        id);
+
+    public static ushort[] NaNFill(int registerCount) => Enumerable.Repeat((ushort)0xFFFF, registerCount).ToArray();
+
+    private static Charger Build(ushort totalSockets, IEnumerable<Socket> sockets, bool stationValuesKnown = true) =>
         Charger.FromSnapshot(
-            stationActiveMaxCurrent: new ElectricCurrent(32f),
-            temperature: new Temperature(21.5f),
+            stationActiveMaxCurrent: stationValuesKnown ? new ElectricCurrent(32f) : null,
+            temperature: stationValuesKnown ? new Temperature(21.5f) : null,
             ocppState: 2,
             totalSockets: totalSockets,
             sockets: sockets,

@@ -26,16 +26,24 @@ internal static class ModbusRegisterExtensions
         return section;
     }
 
-    public static float ToFloat(this ushort[] data)
+    /// <summary>
+    /// Decodes a word-swapped FLOAT32. Returns <c>null</c> when the charger reports the register as
+    /// unavailable (NaN) or the value is otherwise not finite: unknown stays unknown, never <c>0</c>.
+    /// </summary>
+    public static float? ToFloat(this ushort[] data)
     {
         var array = data.ToArray();
         var bytes = BitConverter.GetBytes(array[1])
             .Concat(BitConverter.GetBytes(array[0])).ToArray();
         var value = BitConverter.ToSingle(bytes);
-        return value is float.NaN ? 0f : value;
+        return float.IsFinite(value) ? value : null;
     }
 
-    public static double ToDouble(this ushort[] data)
+    /// <summary>
+    /// Decodes a word-swapped FLOAT64. Returns <c>null</c> when the charger reports the register as
+    /// unavailable (NaN) or the value is otherwise not finite.
+    /// </summary>
+    public static double? ToDouble(this ushort[] data)
     {
         var array = data.ToArray();
         var bytes = BitConverter.GetBytes(array[3])
@@ -44,7 +52,7 @@ internal static class ModbusRegisterExtensions
             .Concat(BitConverter.GetBytes(array[0]))
             .ToArray();
         var value = BitConverter.ToDouble(bytes);
-        return value is double.NaN ? 0f : value;
+        return double.IsFinite(value) ? value : null;
     }
 
     public static ushort[] ToUshortArray(this float value)
@@ -120,7 +128,11 @@ internal static class ModbusRegisterExtensions
         return TimeSpan.FromMilliseconds(value);
     }
 
-    public static Mode3State ToMode3State(this ushort[] data)
+    /// <summary>
+    /// Decodes the Mode 3 state string. Returns <c>null</c> for a string the hub does not know
+    /// (including an unavailable register), rather than guessing a state.
+    /// </summary>
+    public static Mode3State? ToMode3State(this ushort[] data)
     {
         var array = data.ToArray();
         var bytes = BitConverter.GetBytes(array[4])
@@ -135,7 +147,7 @@ internal static class ModbusRegisterExtensions
         return GetMode3State(stringValue);
     }
 
-    private static Mode3State GetMode3State(string value)
+    private static Mode3State? GetMode3State(string value)
         => value switch
         {
             "A" => Mode3State.A,
@@ -146,7 +158,8 @@ internal static class ModbusRegisterExtensions
             "1D" => Mode3State.D1,
             "2D" => Mode3State.D2,
             "E" => Mode3State.E,
-            _ => Mode3State.F
+            "F" => Mode3State.F,
+            _ => null
         };
 
     public static TimeSpan ToTimespan(this ushort[] data)
