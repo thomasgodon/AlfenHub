@@ -15,6 +15,12 @@ public interface IChargerControlBuffer
 {
     void SetMaxCurrent(SocketId socketId, ElectricCurrent maxCurrent);
 
+    /// <summary>
+    /// Stores a setpoint only when the socket has none yet: a setpoint an output has set is never
+    /// replaced. Returns whether it was stored.
+    /// </summary>
+    bool TryAdoptMaxCurrent(SocketId socketId, ElectricCurrent maxCurrent);
+
     IReadOnlyCollection<SocketMaxCurrent> GetPending();
 }
 

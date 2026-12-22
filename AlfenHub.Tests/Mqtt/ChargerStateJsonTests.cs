@@ -18,7 +18,7 @@ public class ChargerStateJsonTests
         "voltage_l1", "voltage_l2", "voltage_l3", "current_l1", "current_l2", "current_l3",
         "real_power_l1", "real_power_l2", "real_power_l3", "charge_phases", "mode3_state_code",
         "meter_state", "operative", "safe_current", "slave_max_current_valid",
-        "slave_max_current_accounted_for"
+        "slave_max_current_valid_time", "slave_max_current_accounted_for"
     ];
 
     private static readonly string[] StationKeys = ["station_temperature", "station_active_max_current"];
@@ -41,10 +41,23 @@ public class ChargerStateJsonTests
     {
         var keys = Keys(ChargerStateJson.Build(ChargerFactory.CreateDualSocket()));
 
-        // Uptime, the station clock, the meter timestamp and the setpoint's valid time change every second.
+        // Uptime, the station clock and the meter timestamp change every second.
         Assert.DoesNotContain(keys, key =>
-            key.Contains("uptime") || key.Contains("time") || key.Contains("clock") ||
-            key.Contains("timestamp") || key.Contains("valid_for"));
+            key.Contains("uptime") || key.Contains("clock") || key.Contains("timestamp") ||
+            key.Contains("station_time"));
+
+        // The one time that is published: the setpoint's valid time, steady while the hub re-writes it.
+        Assert.Equal(
+            ["socket1_slave_max_current_valid_time", "socket2_slave_max_current_valid_time"],
+            keys.Where(key => key.Contains("time")));
+    }
+
+    [Fact]
+    public void Build_WritesTheSetpointsValidTimeInWholeSeconds()
+    {
+        var json = ChargerStateJson.Build(ChargerFactory.CreateSingleSocket());
+
+        Assert.Contains("\"socket1_slave_max_current_valid_time\":60,", json);
     }
 
     [Fact]

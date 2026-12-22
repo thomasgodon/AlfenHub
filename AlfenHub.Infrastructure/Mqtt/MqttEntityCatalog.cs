@@ -79,9 +79,10 @@ internal sealed record MqttEntity(string Key, MqttEntityDefinition Definition, i
 /// one is a breaking change and needs a major version. Adding a row is not.
 /// </para>
 /// <para>
-/// Left out on purpose because they change every second by nature: uptime, the station clock, the
-/// meter's last-value timestamp and the setpoint's remaining valid time (offered as the boolean
-/// <c>slave_max_current_valid</c>). They stay on the dashboard.
+/// Left out on purpose because they change every second by nature: uptime, the station clock and
+/// the meter's last-value timestamp. They stay on the dashboard. The setpoint's remaining valid
+/// time is offered (<c>slave_max_current_valid_time</c>): it is steady while the hub re-writes the
+/// setpoint, and it is what shows that the charger is about to fall back to its safe current.
 /// </para>
 /// </summary>
 internal static class MqttEntityCatalog
@@ -288,6 +289,15 @@ internal static class MqttEntityCatalog
             KeySuffix = SlaveMaxCurrent + "_valid", Name = "Max current setpoint valid",
             Platform = MqttPlatform.BinarySensor, Diagnostic = true,
             SocketValue = socket => socket.Status.SlaveMaxCurrent.ValidFor > TimeSpan.Zero
+        },
+        new()
+        {
+            // Register 1208-1209. While the hub holds a setpoint it re-writes it every poll, so this
+            // stays at the charger's validity time (about 60 s); it counts down only when the hub
+            // writes nothing, and is 0 when the charger is on its safe current.
+            KeySuffix = SlaveMaxCurrent + "_valid_time", Name = "Max current setpoint valid time",
+            Unit = "s", DeviceClass = "duration", StateClass = Measurement, Diagnostic = true,
+            SocketValue = socket => (long)socket.Status.SlaveMaxCurrent.ValidFor.TotalSeconds
         },
         new()
         {

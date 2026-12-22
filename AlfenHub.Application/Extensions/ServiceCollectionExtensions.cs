@@ -21,6 +21,7 @@ public static class ServiceCollectionExtensions
 
         serviceCollection.AddSingleton<IChargerControlBuffer, ChargerControlBuffer>();
         serviceCollection.AddSingleton<IMaxCurrentLimit, MaxCurrentLimit>();
+        serviceCollection.AddSingleton<ISetpointTakeover, SetpointTakeover>();
         serviceCollection.AddSingleton<IDomainEventDispatcher, MediatRDomainEventDispatcher>();
         serviceCollection.AddSingleton<ChargerPollingService>();
         serviceCollection.AddSingleton<IChargerSnapshotBroadcaster, ChargerSnapshotBroadcaster>();

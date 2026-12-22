@@ -43,6 +43,7 @@ public class DiscoveryPayloadBuilderTests
         { "operative", "binary_sensor", "Operative", null, null, null, false, true },
         { "safe_current", "sensor", "Safe current", "A", "current", "measurement", false, true },
         { "slave_max_current_valid", "binary_sensor", "Max current setpoint valid", null, null, null, false, true },
+        { "slave_max_current_valid_time", "sensor", "Max current setpoint valid time", "s", "duration", "measurement", false, true },
         { "slave_max_current_accounted_for", "binary_sensor", "Max current setpoint in use", null, null, null, false, true }
     };
 
@@ -133,7 +134,7 @@ public class DiscoveryPayloadBuilderTests
     {
         var keys = Root(Build()).GetProperty("cmps").EnumerateObject().Select(component => component.Name).ToList();
 
-        Assert.Equal(30, keys.Count);
+        Assert.Equal(31, keys.Count);
         Assert.Equal("station_temperature", keys[0]);
         Assert.Equal("station_active_max_current", keys[1]);
         Assert.Equal(
@@ -289,7 +290,7 @@ public class DiscoveryPayloadBuilderTests
     {
         var components = Root(Build(socketCount: 2, limit: 32)).GetProperty("cmps");
 
-        Assert.Equal(58, components.EnumerateObject().Count());
+        Assert.Equal(60, components.EnumerateObject().Count());
 
         var first = components.GetProperty("socket1_real_power_sum");
         var second = components.GetProperty("socket2_real_power_sum");

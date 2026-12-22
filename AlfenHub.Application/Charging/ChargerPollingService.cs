@@ -17,6 +17,7 @@ public sealed class ChargerPollingService
     private readonly IChargerGateway _gateway;
     private readonly IChargerControlBuffer _controlBuffer;
     private readonly IMaxCurrentLimit _maxCurrentLimit;
+    private readonly ISetpointTakeover _setpointTakeover;
     private readonly IDomainEventDispatcher _domainEventDispatcher;
     private readonly ChargerPollingOptions _options;
     private readonly ILogger<ChargerPollingService> _logger;
@@ -25,6 +26,7 @@ public sealed class ChargerPollingService
         IChargerGateway gateway,
         IChargerControlBuffer controlBuffer,
         IMaxCurrentLimit maxCurrentLimit,
+        ISetpointTakeover setpointTakeover,
         IDomainEventDispatcher domainEventDispatcher,
         IOptions<ChargerPollingOptions> options,
         ILogger<ChargerPollingService> logger)
@@ -32,6 +34,7 @@ public sealed class ChargerPollingService
         _gateway = gateway;
         _controlBuffer = controlBuffer;
         _maxCurrentLimit = maxCurrentLimit;
+        _setpointTakeover = setpointTakeover;
         _domainEventDispatcher = domainEventDispatcher;
         _options = options.Value;
         _logger = logger;
@@ -57,6 +60,10 @@ public sealed class ChargerPollingService
 
                     // Before the reading goes to the outputs, so they see the limit with the first one.
                     _maxCurrentLimit.Observe(charger);
+
+                    // After a restart: take over the setpoint the charger still holds (first reading
+                    // only), so the next cycle re-asserts it before its valid time runs out.
+                    _setpointTakeover.Observe(charger);
 
                     await _domainEventDispatcher.DispatchAsync(charger.ReleaseEvents(), cancellationToken);
                 }

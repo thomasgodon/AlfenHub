@@ -273,12 +273,13 @@ disabled (enable them on the device page). "Diag." = shown under Diagnostic.
 | `socket1_operative` | Operative (`true` / `false`) | | | yes |
 | `socket1_safe_current` | Safe current (what the charger falls back to) | A, 1 | | yes |
 | `socket1_slave_max_current_valid` | Max current setpoint valid (`true` while its valid time runs) | | | yes |
+| `socket1_slave_max_current_valid_time` | Max current setpoint valid time: how long the charger still honours the setpoint. Stays at the charger's validity time (about 60 s) while the hub holds a setpoint, `0` when the charger is on its safe current | s, 0 | | yes |
 | `socket1_slave_max_current_accounted_for` | Max current setpoint in use (`true` / `false`) | | | yes |
 | `station_temperature` | Controller temperature | °C, 0 | yes | yes |
 | `station_active_max_current` | Station max current | A, 1 | | yes |
 
-Values that change every second by nature (uptime, the station clock, the meter's timestamp,
-the setpoint's remaining valid time) are not published; they stay on the dashboard.
+Values that change every second by nature (uptime, the station clock, the meter's timestamp)
+are not published; they stay on the dashboard.
 
 **Charging state** (`socket1_mode3_state`, and the same as a number in `_code`):
 
@@ -326,10 +327,13 @@ charger.
 
 **Two things to know**
 
-- **After a restart of the hub no setpoint is written until the next command.** The charger
-  then falls back to its safe current once the setpoint's valid time has run out (you see
-  `socket1_actual_applied_max_current` drop). An automation can send the value again when
-  `alfenhub/status` turns `online`.
+- **A restart of the hub keeps the setpoint, as long as it is short.** The hub holds setpoints
+  in memory only, but the charger still honours the last one for its validity time (about
+  60 s). With its first reading after start-up the hub takes that setpoint over and goes on
+  repeating it (one line in the log). When the hub was down for longer, the charger has
+  fallen back to its safe current (`socket1_slave_max_current_valid_time` is `0`, and a
+  paused vehicle may start charging) and stays there until the next command from KNX or
+  MQTT; an automation can send the value again when `alfenhub/status` turns `online`.
 - **The hub repeats the last setpoint for as long as it runs**, so the charger does not fall
   back. The other side of that: when Home Assistant or the broker stops while the hub keeps
   running, the last value stays in force.
@@ -371,7 +375,8 @@ What differs:
 | Charger unreachable, or hub stopped | the last values stay | entities `unavailable`; commands rejected |
 | Max current | accepted at any time, up to the limit | also rejected while the charger is unreachable; retained and missed commands are dropped |
 | Update rate | every changed value, every poll, one telegram each | one message, at most one per second, at least one per minute |
-| Uptime, station clock, time zone, meter timestamp, setpoint valid time | sent | not sent; the valid time as a boolean |
+| Uptime, station clock, time zone, meter timestamp | sent | not sent |
+| Setpoint valid time | sent | sent (`socket1_slave_max_current_valid_time`), and as a boolean |
 
 **Changed for KNX users in the release that added MQTT:** a max-current write above the
 limit is no longer applied; an unknown value is no longer sent as `0`; an error in one output
