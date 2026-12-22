@@ -28,6 +28,15 @@ public class ChargerDashboardSnapshotTests
         Assert.Equal(outputs, snapshot.Outputs);
     }
 
+    [Fact]
+    public void FromCharger_CarriesTheHubsOwnVersion()
+    {
+        var snapshot = DashboardSnapshot.FromCharger(ChargerFactory.CreateSingleSocket(), NoOutputs, Timestamp);
+
+        Assert.Equal(AlfenHub.Application.HubVersion.Current, snapshot.HubVersion);
+        Assert.False(string.IsNullOrWhiteSpace(snapshot.HubVersion));
+    }
+
     [Theory]
     [InlineData(false, false, false, false)] // disabled
     [InlineData(true, false, true, false)]   // enabled, not connected yet

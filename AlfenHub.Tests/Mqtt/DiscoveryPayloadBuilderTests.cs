@@ -349,12 +349,13 @@ public class DiscoveryPayloadBuilderTests
     [Theory]
     [InlineData("2.0.0", "2.0.0")]
     [InlineData("2.0.0+3a02660abc", "2.0.0")]
-    [InlineData("2.1.0-unstable.20a67a1+20a67a1", "2.1.0-unstable.20a67a1")]
+    [InlineData("0.0.0-unstable.g20a67a1+20a67a1", "0.0.0-unstable.g20a67a1")]
+    [InlineData("0.0.0-dev+20a67a1c0ffee", "0.0.0-dev")]
     [InlineData("", null)]
     [InlineData(null, null)]
     public void HubVersion_IsTheInformationalVersionWithoutItsBuildMetadata(string? informational, string? expected)
     {
-        Assert.Equal(expected, HubInfo.CleanVersion(informational));
+        Assert.Equal(expected, AlfenHub.Application.HubVersion.Clean(informational));
     }
 
     [Fact]
@@ -363,5 +364,8 @@ public class DiscoveryPayloadBuilderTests
         Assert.Equal("AlfenHub", HubInfo.Current.Name);
         Assert.False(string.IsNullOrWhiteSpace(HubInfo.Current.Version));
         Assert.DoesNotContain("+", HubInfo.Current.Version);
+
+        // One version for the whole hub: discovery and the dashboard report the same.
+        Assert.Equal(AlfenHub.Application.HubVersion.Current, HubInfo.Current.Version);
     }
 }

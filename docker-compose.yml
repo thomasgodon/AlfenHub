@@ -13,6 +13,9 @@ services:
     # change them together, or the dashboard won't be reachable.
     ports:
       - "8080:8080"
+    # With an MQTT broker on this same host, replace `ports` above by:
+    #   network_mode: host
+    # and set MqttOptions__Host to "localhost" (README, "Layout A").
     environment:
       DOTNET_ENVIRONMENT: Production
 
@@ -21,16 +24,34 @@ services:
       DashboardOptions__Port: "8080"
 
       # --- Alfen Modbus TCP ---
-      AlfenModbusOptions__Host: "192.168.0.19"
+      AlfenModbusOptions__Host: "charger.example.lan"
       AlfenModbusOptions__Port: "502"
       AlfenModbusOptions__PollInterval: "0.00:00:01"
+      # Upper limit, in A, for the max-current setpoint (MQTT and KNX). Not set: the station's
+      # own maximum current. Only needed to go below that.
+      # AlfenModbusOptions__MaxCurrent: "16"
+
+      # --- MQTT with Home Assistant discovery (set Enabled=true; see the README) ---
+      MqttOptions__Enabled: "false"
+      MqttOptions__Host: "mqtt.example.com"
+      # MqttOptions__Port: "8883"            # default: 1883, or 8883 with TLS
+      MqttOptions__UseTls: "true"            # without TLS the password crosses the network as plain text
+      MqttOptions__Username: "alfenhub"
+      MqttOptions__Password: "${ALFENHUB_MQTT_PASSWORD:-}"   # from an .env file next to this one, not from git
+      # A second or a test instance needs its own prefix and client id:
+      # MqttOptions__TopicPrefix: "alfenhub"
+      # MqttOptions__ClientId: "alfenhub"
+      # Only for a broker whose certificate comes from a private CA (and mount the file below):
+      # MqttOptions__CaCertificatePath: "/certs/ca.crt"
 
       # --- KNX (set Enabled=true to bridge to the bus) ---
       KnxOptions__Enabled: "false"
-      KnxOptions__Host: "192.168.0.16"
+      KnxOptions__Host: "knx.example.lan"
       KnxOptions__Port: "3671"
       KnxOptions__IndividualAddress: ""
 
       # Map capabilities to KNX group addresses, e.g.:
       # KnxOptions__ReadGroupAddresses__Socket1.RealPowerSum: "1/2/3"
       # KnxOptions__WriteGroupAddresses__Socket1.SlaveMaxCurrent: "1/2/10"
+    # volumes:
+    #   - ./certs/ca.crt:/certs/ca.crt:ro

@@ -1,20 +1,30 @@
 # syntax=docker/dockerfile:1
 
 # --- Build stage ---
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+# Runs on the machine that builds (BUILDPLATFORM) and cross-compiles for the image's platform
+# (TARGETARCH: amd64 or arm64), so a multi-platform build needs no emulation.
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+ARG TARGETARCH
 WORKDIR /src
 
 # Restore as a separate layer for better caching.
 # Copy every project file first so restoring the host transitively restores the layer projects.
+COPY Directory.Build.props ./
 COPY AlfenHub/AlfenHub.csproj AlfenHub/
 COPY AlfenHub.Application/AlfenHub.Application.csproj AlfenHub.Application/
 COPY AlfenHub.Domain/AlfenHub.Domain.csproj AlfenHub.Domain/
 COPY AlfenHub.Infrastructure/AlfenHub.Infrastructure.csproj AlfenHub.Infrastructure/
-RUN dotnet restore AlfenHub/AlfenHub.csproj
+RUN dotnet restore AlfenHub/AlfenHub.csproj -a $TARGETARCH
+
+# The version the hub reports (dashboard, and `o.sw` in Home Assistant discovery). The workflow
+# passes the release tag, or 0.0.0-unstable.g<commit>; a plain `docker build` gets 0.0.0-dev.
+# Declared here, after the restore, so a new version does not throw away the restore layer.
+ARG VERSION=0.0.0-dev
 
 # Copy the rest and publish (framework-dependent; runtime comes from the base image)
 COPY . .
-RUN dotnet publish AlfenHub/AlfenHub.csproj -c Release -o /app/publish
+RUN dotnet publish AlfenHub/AlfenHub.csproj -c Release -a $TARGETARCH --no-restore --self-contained false \
+    "-p:Version=${VERSION}" -o /app/publish
 
 # --- Runtime stage ---
 # Hosts the read-only web dashboard (Kestrel) alongside the polling worker, so use the ASP.NET
@@ -37,7 +47,8 @@ ENV ASPNETCORE_HTTP_PORTS=
 EXPOSE 8080
 
 # Override config at `docker run` time via env vars using .NET's `__` section separator, e.g.:
-#   -e AlfenModbusOptions__Host=192.168.0.19
-#   -e KnxOptions__Host=192.168.0.16
+#   -e AlfenModbusOptions__Host=charger.example.lan
+#   -e KnxOptions__Host=knx.example.lan
+#   -e MqttOptions__Host=mqtt.example.com
 #   -e DashboardOptions__Port=8080
 ENTRYPOINT ["dotnet", "AlfenHub.dll"]

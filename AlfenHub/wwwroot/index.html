@@ -184,7 +184,7 @@
     <header>
       <div class="brand">
         <h1>AlfenHub</h1>
-        <span class="sub">EV charger</span>
+        <span class="sub">EV charger<span id="hub-version"></span></span>
       </div>
       <div class="pills">
         <span class="outputs" id="outputs"></span>
@@ -406,6 +406,7 @@
 
     function render(d) {
       setOutputs(d);
+      $("hub-version").textContent = d.hubVersion ? " · v" + d.hubVersion : "";
       $("s-maxcurrent").textContent = fmt(d.stationActiveMaxCurrentA, 1);
       $("s-temp").textContent = fmt(d.temperatureC, 1);
       $("s-ocpp").textContent = d.ocppState;

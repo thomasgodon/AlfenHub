@@ -4,6 +4,10 @@ name: Build and publish Docker image
 #   push to main (code changes only)  -> :unstable
 #   workflow_dispatch                 -> :unstable
 #   published GitHub release          -> :<semver> + :latest
+#
+# The hub reports its own version (dashboard, and `o.sw` in Home Assistant discovery):
+#   release   -> the release tag without a leading "v", for example 2.0.0
+#   unstable  -> 0.0.0-unstable.g<short commit>
 on:
   push:
     branches: [main]
@@ -14,6 +18,7 @@ on:
       - 'AlfenHub.Application/**'
       - 'AlfenHub.Infrastructure/**'
       - 'AlfenHub.sln'
+      - 'Directory.Build.props'
       - 'Dockerfile'
       - '.dockerignore'
   release:
@@ -40,6 +45,32 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # No image is published from code whose tests fail.
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Test
+        run: dotnet test AlfenHub.Tests -c Release
+
+      - name: Determine version
+        id: version
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT_NAME" = "release" ]; then
+            version="${GITHUB_REF_NAME#v}"
+          else
+            version="0.0.0-unstable.g${GITHUB_SHA::7}"
+          fi
+          if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            echo "::error::'$version' is not a version; name the release tag like 2.0.0 or v2.0.0"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Version: $version"
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
@@ -60,11 +91,15 @@ jobs:
             type=raw,value=latest,enable=${{ github.event_name == 'release' }}
             type=raw,value=unstable,enable=${{ github.event_name != 'release' }}
 
+      # Both platforms from one build: the Dockerfile's build stage runs natively and
+      # cross-compiles (see its TARGETARCH), so no emulation is needed.
       - name: Build and push
         uses: docker/build-push-action@v6
         with:
           context: .
-          platforms: linux/amd64
+          platforms: linux/amd64,linux/arm64
+          build-args: |
+            VERSION=${{ steps.version.outputs.version }}
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}

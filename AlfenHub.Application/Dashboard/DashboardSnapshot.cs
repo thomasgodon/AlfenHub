@@ -19,6 +19,9 @@ public record DashboardSnapshot
 {
     public required DateTimeOffset Timestamp { get; init; }
 
+    /// <summary>The version of the hub itself (see <see cref="AlfenHub.Application.HubVersion"/>).</summary>
+    public required string HubVersion { get; init; }
+
     // --- Station status ---
     /// <summary>Station-wide active maximum current setpoint, amperes.</summary>
     public required float? StationActiveMaxCurrentA { get; init; }
@@ -53,6 +56,7 @@ public record DashboardSnapshot
         Charger charger, IReadOnlyList<OutputStatusDto> outputs, DateTimeOffset timestamp) => new()
     {
         Timestamp = timestamp,
+        HubVersion = AlfenHub.Application.HubVersion.Current,
         StationActiveMaxCurrentA = charger.StationActiveMaxCurrent?.Amperes,
         TemperatureC = charger.Temperature?.Celsius,
         OcppState = charger.OcppState,
