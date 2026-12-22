@@ -1,30 +1,49 @@
 using AlfenHub.Application.Abstractions;
 using MediatR;
+using Microsoft.Extensions.Logging;
 
 namespace AlfenHub.Application.Charging.Notifications;
 
 /// <summary>
-/// Projects a refreshed charger snapshot onto the building bus. Replaces the old
-/// <c>KnxAlfenDataNotificationHandler</c>; the <see cref="IBuildingBus.IsEnabled"/> gate preserves
-/// the previous "only when KNX is enabled" behaviour.
+/// Hands a refreshed charger snapshot to every enabled output. Each output is called in its own
+/// try/catch, so one failing output never stops another, nor the handlers that run after this one
+/// (the dashboard).
 /// </summary>
 internal sealed class ChargerStateRefreshedNotificationHandler
     : INotificationHandler<ChargerStateRefreshedNotification>
 {
-    private readonly IBuildingBus _buildingBus;
+    private readonly IEnumerable<IChargerOutput> _outputs;
+    private readonly ILogger<ChargerStateRefreshedNotificationHandler> _logger;
 
-    public ChargerStateRefreshedNotificationHandler(IBuildingBus buildingBus)
+    public ChargerStateRefreshedNotificationHandler(
+        IEnumerable<IChargerOutput> outputs,
+        ILogger<ChargerStateRefreshedNotificationHandler> logger)
     {
-        _buildingBus = buildingBus;
+        _outputs = outputs;
+        _logger = logger;
     }
 
     public async Task Handle(ChargerStateRefreshedNotification notification, CancellationToken cancellationToken)
     {
-        if (!_buildingBus.IsEnabled)
+        foreach (var output in _outputs)
         {
-            return;
-        }
+            if (!output.IsEnabled)
+            {
+                continue;
+            }
 
-        await _buildingBus.PublishAsync(notification.Charger, cancellationToken);
+            try
+            {
+                await output.PublishAsync(notification.Charger, cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception e)
+            {
+                _logger.LogError(e, "Output {Output} failed: {Message}", output.Name, e.Message);
+            }
+        }
     }
 }

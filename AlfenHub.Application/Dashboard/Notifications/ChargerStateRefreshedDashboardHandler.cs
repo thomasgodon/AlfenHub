@@ -19,16 +19,16 @@ internal sealed class ChargerStateRefreshedDashboardHandler
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     private readonly IChargerSnapshotBroadcaster _broadcaster;
-    private readonly IBuildingBus _buildingBus;
+    private readonly IEnumerable<IChargerOutput> _outputs;
     private readonly DashboardOptions _dashboardOptions;
 
     public ChargerStateRefreshedDashboardHandler(
         IChargerSnapshotBroadcaster broadcaster,
-        IBuildingBus buildingBus,
+        IEnumerable<IChargerOutput> outputs,
         IOptions<DashboardOptions> dashboardOptions)
     {
         _broadcaster = broadcaster;
-        _buildingBus = buildingBus;
+        _outputs = outputs;
         _dashboardOptions = dashboardOptions.Value;
     }
 
@@ -37,7 +37,8 @@ internal sealed class ChargerStateRefreshedDashboardHandler
         if (_dashboardOptions.Enabled is false)
             return Task.CompletedTask;
 
-        var snapshot = DashboardSnapshot.FromCharger(notification.Charger, _buildingBus.IsEnabled, DateTimeOffset.UtcNow);
+        var knxEnabled = _outputs.Any(output => output is { Name: "KNX", IsEnabled: true });
+        var snapshot = DashboardSnapshot.FromCharger(notification.Charger, knxEnabled, DateTimeOffset.UtcNow);
         _broadcaster.Publish(JsonSerializer.Serialize(snapshot, JsonOptions));
 
         return Task.CompletedTask;

@@ -12,7 +12,7 @@ using Microsoft.Extensions.Options;
 namespace AlfenHub.Infrastructure.Knx;
 
 /// <summary>
-/// KNX building-bus adapter implementing the application's <see cref="IBuildingBus"/> port. Owns the
+/// KNX building-bus adapter implementing the application's <see cref="IChargerOutput"/> port. Owns the
 /// Falcon <see cref="KnxBus"/> connection, the capability→group-address mapping, the byte encoding
 /// (incl. the on-the-wire byte-order reversal) and the diff buffer of last-sent values.
 /// <para>
@@ -26,7 +26,7 @@ namespace AlfenHub.Infrastructure.Knx;
 /// tunnel slot immediately instead of holding it until its heartbeat times out.
 /// </para>
 /// </summary>
-internal sealed class KnxBuildingBus : IBuildingBus, IAsyncDisposable
+internal sealed class KnxBuildingBus : IChargerOutput, IAsyncDisposable
 {
     private static readonly TimeSpan CloseTimeout = TimeSpan.FromSeconds(5);
 
@@ -59,7 +59,11 @@ internal sealed class KnxBuildingBus : IBuildingBus, IAsyncDisposable
             .ToDictionary(mapping => GroupAddress.Parse(mapping.Value), mapping => mapping.Key);
     }
 
+    public string Name => "KNX";
+
     public bool IsEnabled => _options.Enabled;
+
+    public bool IsConnected => _bus?.ConnectionState == BusConnectionState.Connected;
 
     public async Task PublishAsync(Charger charger, CancellationToken cancellationToken)
     {

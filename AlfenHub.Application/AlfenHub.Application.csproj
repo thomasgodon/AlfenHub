@@ -16,4 +16,8 @@
     <ProjectReference Include="..\AlfenHub.Domain\AlfenHub.Domain.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="AlfenHub.Tests" />
+  </ItemGroup>
+
 </Project>

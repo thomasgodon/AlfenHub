@@ -11,7 +11,7 @@ context and two infrastructure adapters:
 | Project | Responsibility |
 |---|---|
 | `AlfenHub.Domain` | The `Charger` aggregate, `Socket` entity, value objects (`ElectricCurrent`, `Power`, …), domain events and the `IChargerGateway` port. No external dependencies. |
-| `AlfenHub.Application` | Use cases & orchestration: the polling loop (`ChargerPollingService`), MediatR commands/notifications, the `IBuildingBus` port and the `IChargerControlBuffer`. |
+| `AlfenHub.Application` | Use cases & orchestration: the polling loop (`ChargerPollingService`), MediatR commands/notifications, the `IChargerOutput` port (one implementation per output) and the `IChargerControlBuffer`. |
 | `AlfenHub.Infrastructure` | The adapters: `AlfenModbusGateway` (Modbus TCP) and `KnxBuildingBus` (KNX/IP), plus register decoding and KNX encoding. |
 | `AlfenHub` | Host / composition root: `Worker`, `Program.cs`, `appsettings.json`. |
 | `AlfenHub.Tests` | xUnit tests for the domain and the infrastructure conversions. |

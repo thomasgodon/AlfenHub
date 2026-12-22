@@ -3,8 +3,8 @@ using AlfenHub.Domain.ValueObjects;
 namespace AlfenHub.Application.Control;
 
 /// <summary>
-/// Holds the latest desired control values for the charger, decoupling the inbound (building-bus)
-/// side from the polling loop. This replaces the old shared-mutable singleton bridge.
+/// Holds the latest desired control values for the charger, decoupling the inbound side (the
+/// outputs' commands) from the polling loop. This replaces the old shared-mutable singleton bridge.
 /// <para>
 /// Setpoints are <b>retained</b> (latest value per socket wins) rather than drained: the polling
 /// loop re-asserts them on every cycle, because an Alfen charger falls back to its safe current

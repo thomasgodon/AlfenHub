@@ -10,8 +10,8 @@ namespace AlfenHub.Infrastructure.Extensions;
 public static class ServiceCollectionExtensions
 {
     /// <summary>
-    /// Registers the infrastructure adapters: the Alfen Modbus charger gateway and the KNX building
-    /// bus, plus their options.
+    /// Registers the infrastructure adapters: the Alfen Modbus charger gateway and the outputs
+    /// (every <see cref="IChargerOutput"/> registered here is fed side by side), plus their options.
     /// </summary>
     public static IServiceCollection AddInfrastructure(this IServiceCollection serviceCollection, IConfiguration configuration)
     {
@@ -19,7 +19,7 @@ public static class ServiceCollectionExtensions
         serviceCollection.AddSingleton<IChargerGateway, AlfenModbusGateway>();
 
         serviceCollection.Configure<KnxOptions>(configuration.GetSection(nameof(KnxOptions)));
-        serviceCollection.AddSingleton<IBuildingBus, KnxBuildingBus>();
+        serviceCollection.AddSingleton<IChargerOutput, KnxBuildingBus>();
 
         return serviceCollection;
     }
