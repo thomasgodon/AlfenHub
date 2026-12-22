@@ -1,3 +1,7 @@
+using AlfenHub.Application.Charging.Commands;
+using AlfenHub.Application.Control;
+using AlfenHub.Domain.ValueObjects;
+using MediatR;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -21,6 +25,8 @@ internal sealed class MqttSession
     private readonly MqttTopics _topics;
     private readonly TimeProvider _timeProvider;
     private readonly HubInfo _hub;
+    private readonly ISender _sender;
+    private readonly IMaxCurrentLimit _maxCurrentLimit;
     private readonly ILogger<MqttSession> _logger;
 
     // What this connection has been told so far. Null: nothing yet.
@@ -40,6 +46,8 @@ internal sealed class MqttSession
         IOptions<MqttOptions> options,
         TimeProvider timeProvider,
         HubInfo hub,
+        ISender sender,
+        IMaxCurrentLimit maxCurrentLimit,
         ILogger<MqttSession> logger)
     {
         _connection = connection;
@@ -48,6 +56,8 @@ internal sealed class MqttSession
         _topics = new MqttTopics(_options);
         _timeProvider = timeProvider;
         _hub = hub;
+        _sender = sender;
+        _maxCurrentLimit = maxCurrentLimit;
         _logger = logger;
     }
 
@@ -58,10 +68,15 @@ internal sealed class MqttSession
     internal Func<TimeSpan> BirthDelay { get; set; } =
         () => TimeSpan.FromMilliseconds(Random.Shared.Next(1000, 5001));
 
-    /// <summary>Right after a connect: the hub is online, and listens for Home Assistant's birth message.</summary>
+    /// <summary>
+    /// Right after a connect: the hub is online, and listens for commands and for Home Assistant's
+    /// birth message. The session is clean, so a command sent while the hub was away is not
+    /// delivered now.
+    /// </summary>
     public async Task StartAsync(CancellationToken cancellationToken)
     {
         await PublishStatusAsync(MqttTopics.Online, cancellationToken);
+        await _connection.SubscribeAsync(_topics.CommandFilter, MqttQos.AtLeastOnce, cancellationToken);
 
         if (_options.DiscoveryEnabled)
         {
@@ -109,17 +124,118 @@ internal sealed class MqttSession
         }
     }
 
-    /// <summary>Called for every message on a subscribed topic.</summary>
-    public Task HandleMessageAsync(MqttInboundMessage message, CancellationToken cancellationToken)
+    /// <summary>Called for every message on a subscribed topic. Never throws for a bad message.</summary>
+    public async Task HandleMessageAsync(MqttInboundMessage message, CancellationToken cancellationToken)
     {
         if (message.Topic == _topics.HomeAssistantStatus)
         {
             OnHomeAssistantStatus(message.Payload);
-            return Task.CompletedTask;
+            return;
+        }
+
+        if (message.Topic.StartsWith(_topics.CommandPrefix, StringComparison.Ordinal))
+        {
+            try
+            {
+                await HandleCommandAsync(message, cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception e)
+            {
+                // A command that cannot be applied must not take the connection down with it.
+                _logger.LogError(e, "MQTT: the command on {Topic} failed: {Message}", message.Topic, e.Message);
+            }
+
+            return;
         }
 
         _logger.LogDebug("Ignoring MQTT message on {Topic}", message.Topic);
-        return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// <c>P/charger/set/&lt;key&gt;</c>. The one command is the max current of a socket; it takes the
+    /// same path as a KNX write: a <see cref="SetSocketMaxCurrentCommand"/> through MediatR into the
+    /// control buffer, which the polling loop writes to the charger on every tick. Every valid
+    /// command is forwarded, also a repeated one. Anything else is a warning and changes nothing.
+    /// </summary>
+    private async Task HandleCommandAsync(MqttInboundMessage message, CancellationToken cancellationToken)
+    {
+        var key = message.Topic[_topics.CommandPrefix.Length..];
+
+        // A retained command would be applied again on every (re)connect, long after it was meant.
+        if (message.Retained)
+        {
+            _logger.LogWarning(
+                "MQTT: ignoring the retained message on {Topic}; commands must not be published with the retain flag",
+                message.Topic);
+            return;
+        }
+
+        var snapshot = _output.Latest;
+        var socketCount = snapshot is null ? MqttEntityCatalog.MaxSockets : MqttEntityCatalog.SocketCount(snapshot.Charger);
+        var socketId = MaxCurrentSocket(key, socketCount);
+        if (socketId is null)
+        {
+            _logger.LogWarning("MQTT: ignoring the command on {Topic}: '{Key}' is not a command of this charger", message.Topic, ForLog(key));
+            return;
+        }
+
+        // Rejected, not queued: nothing is applied later when the charger comes back.
+        if (!SourceAvailability.IsOnline(snapshot?.ReceivedAt, _timeProvider.GetUtcNow()))
+        {
+            _logger.LogWarning("MQTT: rejecting the command on {Topic}: the charger is not reachable", message.Topic);
+            return;
+        }
+
+        if (_maxCurrentLimit.Amperes is not { } limit)
+        {
+            _logger.LogWarning(
+                "MQTT: rejecting the command on {Topic}: there is no max-current limit; set AlfenModbusOptions__MaxCurrent",
+                message.Topic);
+            return;
+        }
+
+        var result = MaxCurrentCommandParser.Parse(message.Payload, limit);
+        if (result.Amperes is not { } amperes)
+        {
+            _logger.LogWarning(
+                "MQTT: rejecting the command on {Topic} with payload '{Payload}': {Reason}",
+                message.Topic,
+                ForLog(message.Payload),
+                result.Rejection);
+            return;
+        }
+
+        await _sender.Send(
+            new SetSocketMaxCurrentCommand(new SocketId(socketId.Value), new ElectricCurrent(amperes)),
+            cancellationToken);
+
+        _logger.LogInformation("MQTT: max current of socket {SocketId} set to {Amperes} A", socketId.Value, amperes);
+    }
+
+    /// <summary>The socket a command key addresses, or null when it is not a command of this station.</summary>
+    private static int? MaxCurrentSocket(string key, int socketCount)
+    {
+        for (var socketId = 1; socketId <= socketCount; socketId++)
+        {
+            if (key == MqttEntityCatalog.SocketKey(socketId, MqttEntityCatalog.SlaveMaxCurrent))
+            {
+                return socketId;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>What somebody else sent, cut to a length that is safe to log.</summary>
+    private static string ForLog(string value)
+    {
+        const int max = 40;
+        var text = value.Length <= max ? value : value[..max] + "…";
+        return string.Concat(text.Select(c => char.IsControl(c) ? '?' : c));
     }
 
     /// <summary>
@@ -146,7 +262,7 @@ internal sealed class MqttSession
         var input = new DiscoveryInput(
             ChargerIdentity.From(charger),
             MqttEntityCatalog.SocketCount(charger),
-            MaxCurrentLimit: null);
+            _maxCurrentLimit.Amperes);
 
         var birthDue = _rediscoverAt is { } at && now >= at;
         if (input == _publishedDiscovery && !birthDue)

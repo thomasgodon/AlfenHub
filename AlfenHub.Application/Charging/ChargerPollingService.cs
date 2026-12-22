@@ -16,6 +16,7 @@ public sealed class ChargerPollingService
 {
     private readonly IChargerGateway _gateway;
     private readonly IChargerControlBuffer _controlBuffer;
+    private readonly IMaxCurrentLimit _maxCurrentLimit;
     private readonly IDomainEventDispatcher _domainEventDispatcher;
     private readonly ChargerPollingOptions _options;
     private readonly ILogger<ChargerPollingService> _logger;
@@ -23,12 +24,14 @@ public sealed class ChargerPollingService
     public ChargerPollingService(
         IChargerGateway gateway,
         IChargerControlBuffer controlBuffer,
+        IMaxCurrentLimit maxCurrentLimit,
         IDomainEventDispatcher domainEventDispatcher,
         IOptions<ChargerPollingOptions> options,
         ILogger<ChargerPollingService> logger)
     {
         _gateway = gateway;
         _controlBuffer = controlBuffer;
+        _maxCurrentLimit = maxCurrentLimit;
         _domainEventDispatcher = domainEventDispatcher;
         _options = options.Value;
         _logger = logger;
@@ -51,6 +54,9 @@ public sealed class ChargerPollingService
                     }
 
                     var charger = await _gateway.GetAsync(cancellationToken);
+
+                    // Before the reading goes to the outputs, so they see the limit with the first one.
+                    _maxCurrentLimit.Observe(charger);
 
                     await _domainEventDispatcher.DispatchAsync(charger.ReleaseEvents(), cancellationToken);
                 }

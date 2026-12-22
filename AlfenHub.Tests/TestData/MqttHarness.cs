@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using AlfenHub.Application.Control;
 using AlfenHub.Infrastructure.Mqtt;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
@@ -13,10 +14,15 @@ internal sealed class MqttHarness
 {
     public static readonly DateTimeOffset Start = new(2026, 12, 22, 12, 0, 0, TimeSpan.Zero);
 
-    public MqttHarness(Action<MqttOptions>? configure = null)
+    /// <param name="configure">Changes to the MQTT options.</param>
+    /// <param name="maxCurrent">The option <c>AlfenModbusOptions:MaxCurrent</c>; null: not set.</param>
+    public MqttHarness(Action<MqttOptions>? configure = null, double? maxCurrent = null)
     {
         Options = new MqttOptions { Enabled = true, Host = "broker.example.lan" };
         configure?.Invoke(Options);
+        Limit = new MaxCurrentLimit(
+            Microsoft.Extensions.Options.Options.Create(new ChargerControlOptions { MaxCurrent = maxCurrent }),
+            new ListLogger<MaxCurrentLimit>(Log));
 
         var options = Microsoft.Extensions.Options.Options.Create(Options);
         Topics = new MqttTopics(Options);
@@ -38,7 +44,7 @@ internal sealed class MqttHarness
 
     /// <summary>A session as the service creates one after every connect.</summary>
     public MqttSession CreateSession()
-        => new(Connection, Output, OptionsWrapper, Time, Hub, new ListLogger<MqttSession>(Log))
+        => new(Connection, Output, OptionsWrapper, Time, Hub, Sender, Limit, new ListLogger<MqttSession>(Log))
         {
             // No randomness in tests.
             BirthDelay = () => BirthDelay
@@ -61,9 +67,26 @@ internal sealed class MqttHarness
         return session;
     }
 
-    /// <summary>The polling loop hands over a snapshot, as after a successful poll.</summary>
+    /// <summary>Records the commands the session sends through MediatR.</summary>
+    public FakeSender Sender { get; } = new();
+
+    /// <summary>The real limit resolver, fed by <see cref="PollAsync"/> as the polling loop feeds it.</summary>
+    public IMaxCurrentLimit Limit { get; }
+
+    /// <summary>
+    /// A successful poll, as the polling loop does it: the limit sees the reading first, then the
+    /// output is handed the snapshot.
+    /// </summary>
     public Task PollAsync(AlfenHub.Domain.Charging.Charger? charger = null)
-        => Output.PublishAsync(charger ?? ChargerFactory.CreateSingleSocket(), CancellationToken.None);
+    {
+        charger ??= ChargerFactory.CreateSingleSocket();
+        Limit.Observe(charger);
+        return Output.PublishAsync(charger, CancellationToken.None);
+    }
+
+    /// <summary>A message from the broker, handled by the session as the service does it.</summary>
+    public static Task DeliverAsync(MqttSession session, string topic, string payload, bool retained = false)
+        => session.HandleMessageAsync(new MqttInboundMessage(topic, payload, retained), CancellationToken.None);
 
     /// <summary>
     /// Lets the background service run until the condition holds, moving the fake clock forward in

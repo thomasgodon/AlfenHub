@@ -1,5 +1,6 @@
 using AlfenHub;
 using AlfenHub.Application.Charging;
+using AlfenHub.Application.Control;
 using AlfenHub.Application.Dashboard.Options;
 using AlfenHub.Application.Extensions;
 using AlfenHub.Dashboard;
@@ -12,8 +13,9 @@ builder.Services
     .AddApplication()
     .AddInfrastructure(builder.Configuration);
 
-// The poll interval shares the Modbus configuration section.
+// The poll interval and the max-current limit share the Modbus configuration section.
 builder.Services.Configure<ChargerPollingOptions>(builder.Configuration.GetSection("AlfenModbusOptions"));
+builder.Services.Configure<ChargerControlOptions>(builder.Configuration.GetSection("AlfenModbusOptions"));
 builder.Services.Configure<DashboardOptions>(builder.Configuration.GetSection(nameof(DashboardOptions)));
 
 var dashboardOptions = builder.Configuration.GetSection(nameof(DashboardOptions)).Get<DashboardOptions>() ?? new DashboardOptions();
