@@ -37,8 +37,8 @@ internal sealed class ChargerStateRefreshedDashboardHandler
         if (_dashboardOptions.Enabled is false)
             return Task.CompletedTask;
 
-        var knxEnabled = _outputs.Any(output => output is { Name: "KNX", IsEnabled: true });
-        var snapshot = DashboardSnapshot.FromCharger(notification.Charger, knxEnabled, DateTimeOffset.UtcNow);
+        var outputs = _outputs.Select(OutputStatusDto.From).ToList();
+        var snapshot = DashboardSnapshot.FromCharger(notification.Charger, outputs, DateTimeOffset.UtcNow);
         _broadcaster.Publish(JsonSerializer.Serialize(snapshot, JsonOptions));
 
         return Task.CompletedTask;

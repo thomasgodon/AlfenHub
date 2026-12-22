@@ -61,7 +61,7 @@ Four projects plus tests, wired in `Program.cs` (`WebApplication.CreateBuilder`)
 ### Data flow (charger → web dashboard)
 
 1. The same `ChargerStateRefreshedNotification` (see above) is also handled by `ChargerStateRefreshedDashboardHandler`.
-2. If `DashboardOptions.Enabled`, it projects the `Charger` into a flat `DashboardSnapshot` via `DashboardSnapshot.FromCharger` (units normalised: A/V/W/Hz/°C, energy → kWh; `KnxEnabled` comes from the `IChargerOutput` named `KNX`), serializes it (web/camelCase JSON) and publishes it to `IChargerSnapshotBroadcaster`.
+2. If `DashboardOptions.Enabled`, it projects the `Charger` into a flat `DashboardSnapshot` via `DashboardSnapshot.FromCharger` (units normalised: A/V/W/Hz/°C, energy → kWh; `Outputs` holds one `OutputStatusDto` — name, enabled, connected — per registered `IChargerOutput`, which the page shows as one three-state pill each: disabled / connecting… / connected. Known limit: the status travels with the snapshot, so while the charger is unreachable the pills keep their last value), serializes it (web/camelCase JSON) and publishes it to `IChargerSnapshotBroadcaster`.
 3. The broadcaster fans the JSON out to every connected SSE client (drop-oldest bounded channel per client, plus a `Latest` cache).
 4. `GET /events` (in `DashboardEndpoints`) streams `data: <json>` frames; `wwwroot/index.html` consumes them via `EventSource` and re-renders. The page is **read-only** — it only reads `/events`, never writes back.
 
