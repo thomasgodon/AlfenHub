@@ -38,7 +38,16 @@ internal sealed class MqttHarness
 
     /// <summary>A session as the service creates one after every connect.</summary>
     public MqttSession CreateSession()
-        => new(Connection, Output, OptionsWrapper, Time, new ListLogger<MqttSession>(Log));
+        => new(Connection, Output, OptionsWrapper, Time, Hub, new ListLogger<MqttSession>(Log))
+        {
+            // No randomness in tests.
+            BirthDelay = () => BirthDelay
+        };
+
+    public HubInfo Hub { get; } = new("AlfenHub", "2.0.0", "https://github.com/thomasgodon/AlfenHub");
+
+    /// <summary>The delay between Home Assistant's birth message and the repeated discovery.</summary>
+    public TimeSpan BirthDelay { get; set; } = TimeSpan.FromSeconds(3);
 
     /// <summary>
     /// A session on an established connection, driven by the test itself (no background service):

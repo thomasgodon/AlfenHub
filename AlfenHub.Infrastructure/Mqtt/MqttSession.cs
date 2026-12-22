@@ -20,9 +20,12 @@ internal sealed class MqttSession
     private readonly MqttOptions _options;
     private readonly MqttTopics _topics;
     private readonly TimeProvider _timeProvider;
+    private readonly HubInfo _hub;
     private readonly ILogger<MqttSession> _logger;
 
     // What this connection has been told so far. Null: nothing yet.
+    private DiscoveryInput? _publishedDiscovery;
+    private DateTimeOffset? _rediscoverAt;
     private bool? _publishedSourceOnline;
     private string? _publishedStateJson;
     private DateTimeOffset? _statePublishedAt;
@@ -36,6 +39,7 @@ internal sealed class MqttSession
         MqttOutput output,
         IOptions<MqttOptions> options,
         TimeProvider timeProvider,
+        HubInfo hub,
         ILogger<MqttSession> logger)
     {
         _connection = connection;
@@ -43,25 +47,45 @@ internal sealed class MqttSession
         _options = options.Value;
         _topics = new MqttTopics(_options);
         _timeProvider = timeProvider;
+        _hub = hub;
         _logger = logger;
     }
 
-    /// <summary>Right after a connect: the hub is online.</summary>
+    /// <summary>
+    /// How long to wait after Home Assistant's birth message before sending discovery again: a
+    /// random 1 to 5 s, so that many devices do not all answer in the same instant.
+    /// </summary>
+    internal Func<TimeSpan> BirthDelay { get; set; } =
+        () => TimeSpan.FromMilliseconds(Random.Shared.Next(1000, 5001));
+
+    /// <summary>Right after a connect: the hub is online, and listens for Home Assistant's birth message.</summary>
     public async Task StartAsync(CancellationToken cancellationToken)
     {
         await PublishStatusAsync(MqttTopics.Online, cancellationToken);
+
+        if (_options.DiscoveryEnabled)
+        {
+            await _connection.SubscribeAsync(_topics.HomeAssistantStatus, MqttQos.AtLeastOnce, cancellationToken);
+        }
     }
 
     /// <summary>
     /// Called on every wake-up of the background loop (a new snapshot, or a few times a second).
-    /// Publishes what is due: the source's availability when it changed, then the state when the
-    /// publish policy says so.
+    /// Publishes what is due, in the contract's order: discovery (once the first reading is in,
+    /// again after Home Assistant's birth message or when the device information changed), the
+    /// source's availability when it changed, then the state when the publish policy says so.
     /// </summary>
     public async Task TickAsync(CancellationToken cancellationToken)
     {
         var now = _timeProvider.GetUtcNow();
         var snapshot = _output.Latest;
         var sourceOnline = SourceAvailability.IsOnline(snapshot?.ReceivedAt, now);
+
+        // Serial and model are known only after the first successful poll: discovery waits for it.
+        if (_options.DiscoveryEnabled && snapshot is not null)
+        {
+            await PublishDiscoveryIfDueAsync(snapshot, now, cancellationToken);
+        }
 
         // Also on the first tick of a connection, before the first successful poll: "offline" then
         // replaces a stale retained "online" from the previous run.
@@ -88,8 +112,70 @@ internal sealed class MqttSession
     /// <summary>Called for every message on a subscribed topic.</summary>
     public Task HandleMessageAsync(MqttInboundMessage message, CancellationToken cancellationToken)
     {
+        if (message.Topic == _topics.HomeAssistantStatus)
+        {
+            OnHomeAssistantStatus(message.Payload);
+            return Task.CompletedTask;
+        }
+
         _logger.LogDebug("Ignoring MQTT message on {Topic}", message.Topic);
         return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Home Assistant (re)started: it has forgotten every device that is not retained on the broker,
+    /// and the hub's discovery is not retained on purpose (retained discovery brings deleted
+    /// entities back). So send it again, after a short random delay.
+    /// </summary>
+    private void OnHomeAssistantStatus(string payload)
+    {
+        if (!_options.DiscoveryEnabled ||
+            !string.Equals(payload.Trim(), MqttTopics.Online, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        // Several birth messages in a row do not push the moment further away.
+        _rediscoverAt ??= _timeProvider.GetUtcNow() + BirthDelay();
+        _logger.LogInformation("MQTT: Home Assistant is online; sending discovery again shortly");
+    }
+
+    private async Task PublishDiscoveryIfDueAsync(ChargerSnapshot snapshot, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var charger = snapshot.Charger;
+        var input = new DiscoveryInput(
+            ChargerIdentity.From(charger),
+            MqttEntityCatalog.SocketCount(charger),
+            MaxCurrentLimit: null);
+
+        var birthDue = _rediscoverAt is { } at && now >= at;
+        if (input == _publishedDiscovery && !birthDue)
+        {
+            return;
+        }
+
+        // QoS 1, not retained.
+        await _connection.PublishAsync(
+            _topics.Discovery,
+            DiscoveryPayloadBuilder.Build(input, _topics, _hub),
+            MqttQos.AtLeastOnce,
+            retain: false,
+            cancellationToken);
+
+        _logger.LogInformation(
+            "MQTT: sent Home Assistant discovery for device {DeviceId} ({Sockets} socket(s))",
+            _topics.DeviceId,
+            input.SocketCount);
+
+        _publishedDiscovery = input;
+        _rediscoverAt = null;
+
+        // After every discovery message: status, availability and state again, so the new entities
+        // have their values at once. Availability and state follow below, in the same tick.
+        await PublishStatusAsync(MqttTopics.Online, cancellationToken);
+        _publishedSourceOnline = null;
+        _publishedStateJson = null;
+        _statePublishedAt = null;
     }
 
     /// <summary>

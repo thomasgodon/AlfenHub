@@ -37,6 +37,7 @@ public static class ServiceCollectionExtensions
     {
         serviceCollection.Configure<MqttOptions>(configuration.GetSection(nameof(MqttOptions)));
         serviceCollection.TryAddSingleton(TimeProvider.System);
+        serviceCollection.AddSingleton(HubInfo.Current);
 
         serviceCollection.AddSingleton<IMqttConnection, MqttNetConnection>();
         serviceCollection.AddSingleton<MqttOutput>();
