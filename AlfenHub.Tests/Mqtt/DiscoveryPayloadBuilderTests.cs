@@ -21,23 +21,23 @@ public class DiscoveryPayloadBuilderTests
         { "mode3_state", "sensor", "Charging state", null, "enum", null, true, false },
         { "slave_max_current", "number", "Max current", "A", "current", null, true, false },
         { "actual_applied_max_current", "sensor", "Applied max current", "A", "current", "measurement", true, false },
-        { "current_sum", "sensor", "Current sum", "A", "current", "measurement", false, false },
-        { "power_factor_sum", "sensor", "Power factor", null, "power_factor", "measurement", false, false },
-        { "frequency", "sensor", "Frequency", "Hz", "frequency", "measurement", false, false },
+        { "current_sum", "sensor", "Current sum", "A", "current", "measurement", true, false },
+        { "power_factor_sum", "sensor", "Power factor", null, "power_factor", "measurement", true, false },
+        { "frequency", "sensor", "Frequency", "Hz", "frequency", "measurement", true, false },
         { "apparent_power_sum", "sensor", "Apparent power", "VA", "apparent_power", "measurement", false, false },
         { "reactive_power_sum", "sensor", "Reactive power", "var", "reactive_power", "measurement", false, false },
         { "real_energy_consumed_sum", "sensor", "Energy consumed", "kWh", "energy", "total_increasing", false, false },
         { "reactive_energy_sum", "sensor", "Reactive energy", "varh", "reactive_energy", "total", false, false },
-        { "voltage_l1", "sensor", "Voltage L1", "V", "voltage", "measurement", false, false },
-        { "voltage_l2", "sensor", "Voltage L2", "V", "voltage", "measurement", false, false },
-        { "voltage_l3", "sensor", "Voltage L3", "V", "voltage", "measurement", false, false },
-        { "current_l1", "sensor", "Current L1", "A", "current", "measurement", false, false },
-        { "current_l2", "sensor", "Current L2", "A", "current", "measurement", false, false },
-        { "current_l3", "sensor", "Current L3", "A", "current", "measurement", false, false },
-        { "real_power_l1", "sensor", "Power L1", "W", "power", "measurement", false, false },
-        { "real_power_l2", "sensor", "Power L2", "W", "power", "measurement", false, false },
-        { "real_power_l3", "sensor", "Power L3", "W", "power", "measurement", false, false },
-        { "charge_phases", "sensor", "Charging phases", null, null, null, false, false },
+        { "voltage_l1", "sensor", "Voltage L1", "V", "voltage", "measurement", true, false },
+        { "voltage_l2", "sensor", "Voltage L2", "V", "voltage", "measurement", true, false },
+        { "voltage_l3", "sensor", "Voltage L3", "V", "voltage", "measurement", true, false },
+        { "current_l1", "sensor", "Current L1", "A", "current", "measurement", true, false },
+        { "current_l2", "sensor", "Current L2", "A", "current", "measurement", true, false },
+        { "current_l3", "sensor", "Current L3", "A", "current", "measurement", true, false },
+        { "real_power_l1", "sensor", "Power L1", "W", "power", "measurement", true, false },
+        { "real_power_l2", "sensor", "Power L2", "W", "power", "measurement", true, false },
+        { "real_power_l3", "sensor", "Power L3", "W", "power", "measurement", true, false },
+        { "charge_phases", "sensor", "Charging phases", null, null, null, true, false },
         { "voltage_l1_l2", "sensor", "Voltage L1-L2", "V", "voltage", "measurement", false, false },
         { "voltage_l2_l3", "sensor", "Voltage L2-L3", "V", "voltage", "measurement", false, false },
         { "voltage_l3_l1", "sensor", "Voltage L3-L1", "V", "voltage", "measurement", false, false },
@@ -69,11 +69,11 @@ public class DiscoveryPayloadBuilderTests
         { "meter_type", "sensor", "Meter type", null, "enum", null, false, true },
         { "meter_type_code", "sensor", "Meter type code", null, null, null, false, true },
         { "meter_last_value_age", "sensor", "Meter value age", "s", "duration", "measurement", false, true },
-        { "operative", "binary_sensor", "Operative", null, null, null, false, true },
-        { "safe_current", "sensor", "Safe current", "A", "current", "measurement", false, true },
-        { "slave_max_current_valid", "binary_sensor", "Max current setpoint valid", null, null, null, false, true },
+        { "operative", "binary_sensor", "Operative", null, null, null, true, true },
+        { "safe_current", "sensor", "Safe current", "A", "current", "measurement", true, true },
+        { "slave_max_current_valid", "binary_sensor", "Max current setpoint valid", null, null, null, true, true },
         { "slave_max_current_valid_time", "sensor", "Max current setpoint valid time", "s", "duration", "measurement", false, true },
-        { "slave_max_current_accounted_for", "binary_sensor", "Max current setpoint in use", null, null, null, false, true }
+        { "slave_max_current_accounted_for", "binary_sensor", "Max current setpoint in use", null, null, null, true, true }
     };
 
     private static string Build(
@@ -214,7 +214,7 @@ public class DiscoveryPayloadBuilderTests
         Assert.Equal("Station max current", maxCurrent.GetProperty("name").GetString());
         Assert.Equal("A", maxCurrent.GetProperty("unit_of_measurement").GetString());
         Assert.Equal("current", maxCurrent.GetProperty("device_class").GetString());
-        Assert.False(maxCurrent.GetProperty("enabled_by_default").GetBoolean());
+        Assert.False(maxCurrent.TryGetProperty("enabled_by_default", out _)); // enabled
         Assert.Equal("diagnostic", maxCurrent.GetProperty("entity_category").GetString());
     }
 
@@ -254,21 +254,41 @@ public class DiscoveryPayloadBuilderTests
     }
 
     [Fact]
-    public void SixEntitiesAreEnabledByDefault()
+    public void TheValuesAUserLooksAtOrAutomatesOn_AreEnabledByDefault_TheRestIsNot()
     {
         var enabled = Root(Build()).GetProperty("cmps").EnumerateObject()
             .Where(component => !component.Value.TryGetProperty("enabled_by_default", out _))
             .Select(component => component.Name)
             .ToList();
 
+        // 24 of the 71. Written out: Home Assistant applies this only when it first sees an entity,
+        // so moving a key in or out of this list is something a user notices.
         Assert.Equal(
             [
                 "station_temperature",
+                "station_active_max_current",
                 "socket1_real_power_sum",
                 "socket1_real_energy_delivered_sum",
                 "socket1_mode3_state",
                 "socket1_slave_max_current",
-                "socket1_actual_applied_max_current"
+                "socket1_actual_applied_max_current",
+                "socket1_current_sum",
+                "socket1_power_factor_sum",
+                "socket1_frequency",
+                "socket1_voltage_l1",
+                "socket1_voltage_l2",
+                "socket1_voltage_l3",
+                "socket1_current_l1",
+                "socket1_current_l2",
+                "socket1_current_l3",
+                "socket1_real_power_l1",
+                "socket1_real_power_l2",
+                "socket1_real_power_l3",
+                "socket1_charge_phases",
+                "socket1_operative",
+                "socket1_safe_current",
+                "socket1_slave_max_current_valid",
+                "socket1_slave_max_current_accounted_for"
             ],
             enabled);
     }

@@ -119,7 +119,8 @@ internal static class MqttEntityCatalog
         new()
         {
             KeySuffix = "active_max_current", Name = "Station max current",
-            Unit = "A", DeviceClass = "current", StateClass = Measurement, Diagnostic = true,
+            Unit = "A", DeviceClass = "current", StateClass = Measurement,
+            EnabledByDefault = true, Diagnostic = true,
             StationValue = charger => Rounded(charger.StationActiveMaxCurrent?.Amperes, 1)
         },
 
@@ -227,23 +228,24 @@ internal static class MqttEntityCatalog
             SocketValue = socket => Rounded(socket.Status.ActualAppliedMaxCurrent?.Amperes, 1)
         },
 
-        // --- offered, disabled by default ---
+        // --- the other sums. Enabled by default where a user looks at them or automates on them
+        //     (current, power factor, frequency); the rest is offered but disabled ---
         new()
         {
             KeySuffix = "current_sum", Name = "Current sum",
-            Unit = "A", DeviceClass = "current", StateClass = Measurement,
+            Unit = "A", DeviceClass = "current", StateClass = Measurement, EnabledByDefault = true,
             SocketValue = socket => Rounded(socket.EnergyMeasurements.CurrentSum?.Amperes, 1)
         },
         new()
         {
             KeySuffix = "power_factor_sum", Name = "Power factor",
-            DeviceClass = "power_factor", StateClass = Measurement,
+            DeviceClass = "power_factor", StateClass = Measurement, EnabledByDefault = true,
             SocketValue = socket => Rounded(socket.EnergyMeasurements.PowerFactorSum?.Value, 2)
         },
         new()
         {
             KeySuffix = "frequency", Name = "Frequency",
-            Unit = "Hz", DeviceClass = "frequency", StateClass = Measurement,
+            Unit = "Hz", DeviceClass = "frequency", StateClass = Measurement, EnabledByDefault = true,
             SocketValue = socket => Rounded(socket.EnergyMeasurements.Frequency?.Hertz, 1)
         },
         new()
@@ -274,71 +276,72 @@ internal static class MqttEntityCatalog
             SocketValue = socket => Whole(socket.EnergyMeasurements.ReactiveEnergySum?.WattHours)
         },
 
-        // Per phase: always offered, because the hub cannot tell from the registers how the station
-        // is wired. A phase the meter does not report is null.
+        // Per phase: always offered and enabled, because the hub cannot tell from the registers how
+        // the station is wired. A phase the meter does not report is null (shown as unknown).
         new()
         {
             KeySuffix = "voltage_l1", Name = "Voltage L1",
-            Unit = "V", DeviceClass = "voltage", StateClass = Measurement,
+            Unit = "V", DeviceClass = "voltage", StateClass = Measurement, EnabledByDefault = true,
             SocketValue = socket => Whole(socket.EnergyMeasurements.VoltageL1N?.Volts)
         },
         new()
         {
             KeySuffix = "voltage_l2", Name = "Voltage L2",
-            Unit = "V", DeviceClass = "voltage", StateClass = Measurement,
+            Unit = "V", DeviceClass = "voltage", StateClass = Measurement, EnabledByDefault = true,
             SocketValue = socket => Whole(socket.EnergyMeasurements.VoltageL2N?.Volts)
         },
         new()
         {
             KeySuffix = "voltage_l3", Name = "Voltage L3",
-            Unit = "V", DeviceClass = "voltage", StateClass = Measurement,
+            Unit = "V", DeviceClass = "voltage", StateClass = Measurement, EnabledByDefault = true,
             SocketValue = socket => Whole(socket.EnergyMeasurements.VoltageL3N?.Volts)
         },
         new()
         {
             KeySuffix = "current_l1", Name = "Current L1",
-            Unit = "A", DeviceClass = "current", StateClass = Measurement,
+            Unit = "A", DeviceClass = "current", StateClass = Measurement, EnabledByDefault = true,
             SocketValue = socket => Rounded(socket.EnergyMeasurements.CurrentL1?.Amperes, 1)
         },
         new()
         {
             KeySuffix = "current_l2", Name = "Current L2",
-            Unit = "A", DeviceClass = "current", StateClass = Measurement,
+            Unit = "A", DeviceClass = "current", StateClass = Measurement, EnabledByDefault = true,
             SocketValue = socket => Rounded(socket.EnergyMeasurements.CurrentL2?.Amperes, 1)
         },
         new()
         {
             KeySuffix = "current_l3", Name = "Current L3",
-            Unit = "A", DeviceClass = "current", StateClass = Measurement,
+            Unit = "A", DeviceClass = "current", StateClass = Measurement, EnabledByDefault = true,
             SocketValue = socket => Rounded(socket.EnergyMeasurements.CurrentL3?.Amperes, 1)
         },
         new()
         {
             KeySuffix = "real_power_l1", Name = "Power L1",
-            Unit = "W", DeviceClass = "power", StateClass = Measurement,
+            Unit = "W", DeviceClass = "power", StateClass = Measurement, EnabledByDefault = true,
             SocketValue = socket => Whole(socket.EnergyMeasurements.RealPowerL1?.Watts)
         },
         new()
         {
             KeySuffix = "real_power_l2", Name = "Power L2",
-            Unit = "W", DeviceClass = "power", StateClass = Measurement,
+            Unit = "W", DeviceClass = "power", StateClass = Measurement, EnabledByDefault = true,
             SocketValue = socket => Whole(socket.EnergyMeasurements.RealPowerL2?.Watts)
         },
         new()
         {
             KeySuffix = "real_power_l3", Name = "Power L3",
-            Unit = "W", DeviceClass = "power", StateClass = Measurement,
+            Unit = "W", DeviceClass = "power", StateClass = Measurement, EnabledByDefault = true,
             SocketValue = socket => Whole(socket.EnergyMeasurements.RealPowerL3?.Watts)
         },
         new()
         {
             // 1 or 3.
             KeySuffix = "charge_phases", Name = "Charging phases", SuggestedDisplayPrecision = 0,
+            EnabledByDefault = true,
             SocketValue = socket => (long)socket.Status.ChargePhases
         },
 
         // The rest of the meter (registers 306-425): everything the charger offers, for whoever
-        // wants it. A value the meter does not report is null.
+        // wants it; disabled by default. A value the meter does not report is null.
         new()
         {
             KeySuffix = "voltage_l1_l2", Name = "Voltage L1-L2",
@@ -497,7 +500,8 @@ internal static class MqttEntityCatalog
             SocketValue = socket => Whole(socket.EnergyMeasurements.ReactiveEnergyL3?.WattHours)
         },
 
-        // --- diagnostic, disabled by default ---
+        // --- diagnostic. Enabled by default: what tells whether the charger follows the setpoint
+        //     (operative, safe current, setpoint valid / in use). The rest is disabled ---
         new()
         {
             // The hub's own enumeration value (1 to 9): the charger reports a string, not an integer.
@@ -536,19 +540,21 @@ internal static class MqttEntityCatalog
         },
         new()
         {
-            KeySuffix = "operative", Name = "Operative", Platform = MqttPlatform.BinarySensor, Diagnostic = true,
+            KeySuffix = "operative", Name = "Operative", Platform = MqttPlatform.BinarySensor,
+            EnabledByDefault = true, Diagnostic = true,
             SocketValue = socket => socket.Status.Availability == 1
         },
         new()
         {
             KeySuffix = "safe_current", Name = "Safe current",
-            Unit = "A", DeviceClass = "current", StateClass = Measurement, Diagnostic = true,
+            Unit = "A", DeviceClass = "current", StateClass = Measurement,
+            EnabledByDefault = true, Diagnostic = true,
             SocketValue = socket => Rounded(socket.Status.ActiveLoadBalancingSafeCurrent?.Amperes, 1)
         },
         new()
         {
             KeySuffix = SlaveMaxCurrent + "_valid", Name = "Max current setpoint valid",
-            Platform = MqttPlatform.BinarySensor, Diagnostic = true,
+            Platform = MqttPlatform.BinarySensor, EnabledByDefault = true, Diagnostic = true,
             SocketValue = socket => socket.Status.SlaveMaxCurrent.ValidFor > TimeSpan.Zero
         },
         new()
@@ -565,7 +571,7 @@ internal static class MqttEntityCatalog
         new()
         {
             KeySuffix = SlaveMaxCurrent + "_accounted_for", Name = "Max current setpoint in use",
-            Platform = MqttPlatform.BinarySensor, Diagnostic = true,
+            Platform = MqttPlatform.BinarySensor, EnabledByDefault = true, Diagnostic = true,
             SocketValue = socket => socket.Status.ModbusSlaveReceivedSetPointAccountedFor == 1
         }
     ];
