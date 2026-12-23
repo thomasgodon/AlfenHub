@@ -108,6 +108,21 @@ say *unknown*. The answer holds names and yes/no values only, no host name and n
 {"source":{"name":"Modbus","connected":true},"outputs":[{"name":"MQTT","configured":true,"connected":true}]}
 ```
 
+### Health check
+
+The image has a Docker health check, so `docker ps` and tools such as Dockhand or Portainer show the
+container as *healthy* or *unhealthy*. Every 30 s it runs the hub's own probe
+(`dotnet AlfenHub.dll --healthcheck`), which asks `GET /health` on the dashboard port: 200 `healthy`,
+or 503 with the name of the loop that stalled.
+
+- **Healthy** means that the hub answers and that its polling loop moved in the last 2 minutes (or three
+  times its normal pause, if that is longer).
+- **Something that is offline does not make the hub unhealthy.** The dashboard shows that. It is on
+  purpose: a reverse proxy such as Traefik does not route to an unhealthy container, and the
+  dashboard would be gone just when you need it.
+- With `DashboardOptions__Enabled=false` there is no port to ask, and the check always passes.
+- Docker only reports the state; it does not restart an unhealthy container by itself.
+
 ### docker compose
 
 A `docker-compose.yml` is provided. Edit the `environment` block (Alfen host, MQTT and KNX

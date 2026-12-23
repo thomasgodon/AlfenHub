@@ -2,7 +2,9 @@ using AlfenHub.Application.Charging;
 using AlfenHub.Application.Control;
 using AlfenHub.Application.Dashboard;
 using AlfenHub.Application.Events;
+using AlfenHub.Application.Health;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace AlfenHub.Application.Extensions;
 
@@ -24,6 +26,8 @@ public static class ServiceCollectionExtensions
         serviceCollection.AddSingleton<ISetpointTakeover, SetpointTakeover>();
         serviceCollection.AddSingleton<IDomainEventDispatcher, MediatRDomainEventDispatcher>();
         serviceCollection.AddSingleton<IChargerConnectionStatus, ChargerConnectionStatus>();
+        serviceCollection.TryAddSingleton(TimeProvider.System);
+        serviceCollection.AddSingleton<HubHeartbeat>();
         serviceCollection.AddSingleton<ChargerPollingService>();
         serviceCollection.AddSingleton<IChargerSnapshotBroadcaster, ChargerSnapshotBroadcaster>();
 

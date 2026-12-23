@@ -4,6 +4,7 @@ using AlfenHub.Application.Control;
 using AlfenHub.Application.Dashboard.Options;
 using AlfenHub.Application.Extensions;
 using AlfenHub.Dashboard;
+using AlfenHub.Health;
 using AlfenHub.Infrastructure.Extensions;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -19,6 +20,12 @@ builder.Services.Configure<ChargerControlOptions>(builder.Configuration.GetSecti
 builder.Services.Configure<DashboardOptions>(builder.Configuration.GetSection(nameof(DashboardOptions)));
 
 var dashboardOptions = builder.Configuration.GetSection(nameof(DashboardOptions)).Get<DashboardOptions>() ?? new DashboardOptions();
+
+// The image's health check: ask the hub that already runs, and start nothing.
+if (HealthProbe.IsRequested(args))
+{
+    return await HealthProbe.RunAsync(dashboardOptions.Enabled, dashboardOptions.Port);
+}
 
 // Bind Kestrel to the dashboard port when enabled; otherwise bind no endpoints so the host behaves
 // like the original worker service (no listening port).
@@ -43,6 +50,7 @@ if (dashboardOptions.Enabled)
 {
     app.Logger.LogInformation("Dashboard listening on http://*:{Port}", dashboardOptions.Port);
     app.MapDashboard();
+    app.MapHealth();
 }
 else
 {
@@ -50,3 +58,4 @@ else
 }
 
 await app.RunAsync();
+return 0;

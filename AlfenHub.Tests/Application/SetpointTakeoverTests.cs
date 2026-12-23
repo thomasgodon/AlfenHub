@@ -1,5 +1,6 @@
 using AlfenHub.Application.Charging;
 using AlfenHub.Application.Control;
+using AlfenHub.Application.Health;
 using AlfenHub.Application.Events;
 using AlfenHub.Domain.Abstractions;
 using AlfenHub.Domain.Charging;
@@ -163,6 +164,7 @@ public class SetpointTakeoverTests
             new SetpointTakeover(_buffer, limit, new ListLogger<SetpointTakeover>(_log)),
             new NoDispatcher(),
             new ChargerConnectionStatus(),
+            new HubHeartbeat(TimeProvider.System),
             Options.Create(new ChargerPollingOptions { PollInterval = TimeSpan.FromMilliseconds(1) }),
             new ListLogger<ChargerPollingService>(_log));
 
@@ -191,6 +193,7 @@ public class SetpointTakeoverTests
             new SetpointTakeover(_buffer, limit, new ListLogger<SetpointTakeover>(_log)),
             new NoDispatcher(),
             new ChargerConnectionStatus(),
+            new HubHeartbeat(TimeProvider.System),
             Options.Create(new ChargerPollingOptions { PollInterval = TimeSpan.FromMilliseconds(1) }),
             new ListLogger<ChargerPollingService>(_log));
 

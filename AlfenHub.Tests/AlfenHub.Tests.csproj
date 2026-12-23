@@ -20,6 +20,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\AlfenHub\AlfenHub.csproj" />
     <ProjectReference Include="..\AlfenHub.Domain\AlfenHub.Domain.csproj" />
     <ProjectReference Include="..\AlfenHub.Infrastructure\AlfenHub.Infrastructure.csproj" />
   </ItemGroup>

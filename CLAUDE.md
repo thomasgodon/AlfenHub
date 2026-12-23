@@ -86,7 +86,15 @@ The header pills do **not** come with the readings: a charger that is unreachabl
 - **`outputs`** has one entry per `IChargerOutput` whose **`IsSwitchedOn`** is true, in registration order (KNX, MQTT). `configured` is the output's `IsEnabled` (it runs: switched on *and* given what it needs), `connected` is `IsEnabled && IsConnected`. An output that is switched off is not in the list.
 - **The page** (`renderStatus` in `wwwroot/index.html`) draws "Modbus" first, then the outputs. Connected: a normal pill with a green dot, "connected". Anything else: the whole pill greyed (`pill idle`, grey dot) with a word: "not connected" (Modbus), "connecting…" (an output that runs), "not configured" (an output switched on without its host). No amber, no red on a pill. When the status request fails, every pill it last showed is greyed with "unknown".
 - `IChargerOutput.IsSwitchedOn` (the configuration switch) and `IsEnabled` (it really runs) differ only for MQTT without a `Host`. The fan-out of readings keys on `IsEnabled`, the dashboard on `IsSwitchedOn`: do not merge them.
-- Tests: `DashboardStatusTests` (each state, order, switched off left out, the exact JSON), `ChargerConnectionStatusTests` (the loop's reports), `DefaultConfigurationTests` (the JSON from the real wiring). The test project does not reference the host, so the endpoint's mapping itself is not tested; it only calls `DashboardStatus.From(...).ToJson()`.
+- Tests: `DashboardStatusTests` (each state, order, switched off left out, the exact JSON), `ChargerConnectionStatusTests` (the loop's reports), `DefaultConfigurationTests` (the JSON from the real wiring). The mapping of this endpoint itself is not tested; it only calls `DashboardStatus.From(...).ToJson()`.
+
+### Health check
+
+`AlfenHub.Application/Health/HubHeartbeat` holds the last sign of life of the hub's own loops. `ChargerPollingService` calls `Watch` when it is built and `Beat` every cycle. `GET /health` (`AlfenHub/Health/HealthEndpoint`, mapped with the dashboard) answers 200, or 503 naming the stalled loop; the limit is 2 minutes or three times the loop's normal pause. The Dockerfile's `HEALTHCHECK` runs `dotnet AlfenHub.dll --healthcheck` (`HealthProbe`): it reads the same configuration, asks `/health` on the dashboard port and starts nothing else; with the dashboard off it returns 0.
+
+- **It is about the hub, not about its connections.** Beat on every pass, failed ones included. Never let an offline device or broker make it unhealthy: Traefik drops the route of an unhealthy container, and the dashboard with it.
+- A new long-running loop that the hub cannot do without gets its own `Watch` and `Beat`.
+- Tests: `HealthTests` (heartbeat, the real endpoint on a loopback port, the probe's exit codes).
 
 > **Maintenance rule:** when new data is read from the charger (new Modbus registers / new domain fields), the web dashboard MUST be updated to surface it — extend `DashboardSnapshot`/`SocketDto`, the `FromCharger` mapper, and `wwwroot/index.html` in the **same change**. Also add a row to `MqttEntityCatalog` (a test fails until you do) and to the key table in the README.
 

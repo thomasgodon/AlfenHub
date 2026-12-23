@@ -1,5 +1,6 @@
 using AlfenHub.Application.Control;
 using AlfenHub.Application.Events;
+using AlfenHub.Application.Health;
 using AlfenHub.Domain.Abstractions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -14,12 +15,16 @@ namespace AlfenHub.Application.Charging;
 /// </summary>
 public sealed class ChargerPollingService
 {
+    /// <summary>The polling loop's name in the hub's health.</summary>
+    public const string LoopName = "charger polling";
+
     private readonly IChargerGateway _gateway;
     private readonly IChargerControlBuffer _controlBuffer;
     private readonly IMaxCurrentLimit _maxCurrentLimit;
     private readonly ISetpointTakeover _setpointTakeover;
     private readonly IDomainEventDispatcher _domainEventDispatcher;
     private readonly IChargerConnectionStatus _connectionStatus;
+    private readonly HubHeartbeat _heartbeat;
     private readonly ChargerPollingOptions _options;
     private readonly ILogger<ChargerPollingService> _logger;
 
@@ -30,6 +35,7 @@ public sealed class ChargerPollingService
         ISetpointTakeover setpointTakeover,
         IDomainEventDispatcher domainEventDispatcher,
         IChargerConnectionStatus connectionStatus,
+        HubHeartbeat heartbeat,
         IOptions<ChargerPollingOptions> options,
         ILogger<ChargerPollingService> logger)
     {
@@ -41,6 +47,9 @@ public sealed class ChargerPollingService
         _connectionStatus = connectionStatus;
         _options = options.Value;
         _logger = logger;
+
+        _heartbeat = heartbeat;
+        _heartbeat.Watch(LoopName, _options.PollInterval);
     }
 
     public async Task RunAsync(CancellationToken cancellationToken)
@@ -49,6 +58,9 @@ public sealed class ChargerPollingService
         {
             while (!cancellationToken.IsCancellationRequested)
             {
+                // Every cycle, answered or not: a charger that is offline is not a hub that hangs.
+                _heartbeat.Beat(LoopName);
+
                 await Task.Delay(_options.PollInterval, cancellationToken);
 
                 // Whether this cycle got a reading: what the dashboard shows as "Modbus connected".
