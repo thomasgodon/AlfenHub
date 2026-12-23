@@ -14,7 +14,8 @@ Short file names: `Knx*.cs` are in `AlfenHub.Infrastructure/Knx/`; `AlfenModbus*
 `ModbusRegisterExtensions.cs` in `AlfenHub.Infrastructure/Alfen/`; `Charger.cs`,
 `Mode3State.cs` and the value objects in `AlfenHub.Domain/`; the handlers, the control buffer
 and `ChargerPollingService.cs` in `AlfenHub.Application/`; `register-table.md`,
-`writing-and-control.md` and `configuration.md` in `.claude/skills/alfen-modbus/references/`.
+`writing-and-control.md` and `configuration.md` in
+`thomasgodon/claude-skills: plugins/alfen-modbus/skills/alfen-modbus/references/`.
 
 ## 2. Why
 

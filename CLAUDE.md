@@ -8,6 +8,8 @@ A .NET 10 worker (`Microsoft.Extensions.Hosting` `BackgroundService`) that bridg
 
 Features are specified as epics in `docs/epics/` (the MQTT output: `2026-12-22-mqtt-home-assistant.md`, whose sections 5 and 6 are the MQTT contract). The user-facing description of MQTT (options, topics, every JSON key, the command) is the README section "Home Assistant over MQTT" — keep it in step with the entity catalogue.
 
+**Alfen Modbus domain knowledge** (register table, writing and charging control, station configuration, SCN) is the `alfen-modbus` skill. It lives in the plugin marketplace `thomasgodon/claude-skills` (`/plugin marketplace add thomasgodon/claude-skills`, `/plugin install alfen-modbus@thomasgodon`), not in this repository. A correction to the spec found while working on the register decode goes into that skill's `references/` as well as into the code.
+
 The host is an ASP.NET Core app (`Microsoft.NET.Sdk.Web` + `WebApplication`): the polling worker runs as a hosted service, and Kestrel binds only when the dashboard is enabled (`DashboardOptions.Enabled`). When disabled it binds no port and behaves like the original plain worker.
 
 The codebase is organised as a **clean DDD / layered solution**: a single `Charging` bounded context (`AlfenHub.Domain`), application use cases (`AlfenHub.Application`), the Modbus, KNX and MQTT adapters (`AlfenHub.Infrastructure`), and the host (`AlfenHub`). Dependency direction is **Domain ← Application ← Infrastructure ← Host**.
