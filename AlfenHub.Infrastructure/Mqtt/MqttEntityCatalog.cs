@@ -46,6 +46,13 @@ internal sealed record MqttEntityDefinition
     /// <summary>The value can be set through <c>P/charger/set/&lt;key&gt;</c>.</summary>
     public bool IsCommand { get; init; }
 
+    /// <summary>
+    /// The value changes every second by nature (uptime, a clock, a countdown). It is in the state
+    /// JSON, but a change in it alone does not make the hub publish: it goes out with the next real
+    /// change, and at least once per heartbeat. See <see cref="ChargerStateJson.BuildStable"/>.
+    /// </summary>
+    public bool Volatile { get; init; }
+
     public Func<Charger, object?>? StationValue { get; init; }
     public Func<Socket, object?>? SocketValue { get; init; }
 }
@@ -294,9 +301,11 @@ internal static class MqttEntityCatalog
         {
             // Register 1208-1209. While the hub holds a setpoint it re-writes it every poll, so this
             // stays at the charger's validity time (about 60 s); it counts down only when the hub
-            // writes nothing, and is 0 when the charger is on its safe current.
+            // writes nothing, and is 0 when the charger is on its safe current. Volatile: a 59/60
+            // flicker or a countdown must not publish every second - the moment it reaches 0 is
+            // published at once anyway, because "_valid" above changes in the same message.
             KeySuffix = SlaveMaxCurrent + "_valid_time", Name = "Max current setpoint valid time",
-            Unit = "s", DeviceClass = "duration", StateClass = Measurement, Diagnostic = true,
+            Unit = "s", DeviceClass = "duration", StateClass = Measurement, Diagnostic = true, Volatile = true,
             SocketValue = socket => (long)socket.Status.SlaveMaxCurrent.ValidFor.TotalSeconds
         },
         new()

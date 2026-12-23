@@ -12,8 +12,8 @@ namespace AlfenHub.Infrastructure.Mqtt;
 /// Keys are <c>snake_case</c>; numbers are JSON numbers in the unit the entity declares, already
 /// rounded; a value the hub does not know is written out as <c>null</c>, never <c>0</c>; the
 /// charging state is there twice, as text and as <c>_code</c>. The fixed order and the rounding
-/// mean an idle charger produces the same text every second, which is what the publish policy
-/// compares.
+/// mean an idle charger produces the same text every second - apart from the volatile values,
+/// which is why the publish policy compares <see cref="BuildStable"/>.
 /// </para>
 /// </summary>
 internal static class ChargerStateJson
@@ -22,14 +22,30 @@ internal static class ChargerStateJson
         => Build(charger, MqttEntityCatalog.For(MqttEntityCatalog.SocketCount(charger)));
 
     public static string Build(Charger charger, IReadOnlyList<MqttEntity> entities)
+        => Write(charger, entities, includeVolatile: true);
+
+    /// <summary>
+    /// The same object without the volatile values (<see cref="MqttEntityDefinition.Volatile"/>:
+    /// uptime, the station clock, a countdown). It is never published: it is what the publish policy
+    /// compares, so that a value that ticks every second does not cause a message every second.
+    /// </summary>
+    public static string BuildStable(Charger charger)
+        => Write(charger, MqttEntityCatalog.For(MqttEntityCatalog.SocketCount(charger)), includeVolatile: false);
+
+    private static string Write(Charger charger, IReadOnlyList<MqttEntity> entities, bool includeVolatile)
     {
-        var buffer = new ArrayBufferWriter<byte>(2048);
+        var buffer = new ArrayBufferWriter<byte>(4096);
         using (var writer = new Utf8JsonWriter(buffer))
         {
             writer.WriteStartObject();
 
             foreach (var entity in entities)
             {
+                if (entity.Definition.Volatile && !includeVolatile)
+                {
+                    continue;
+                }
+
                 writer.WritePropertyName(entity.Key);
 
                 switch (entity.Read(charger))

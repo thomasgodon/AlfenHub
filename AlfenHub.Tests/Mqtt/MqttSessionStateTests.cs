@@ -72,6 +72,69 @@ public class MqttSessionStateTests
     }
 
     [Fact]
+    public async Task ValuesThatTickEverySecond_DoNotCauseAMessage_ButGoOutWithTheHeartbeat()
+    {
+        var harness = Harness();
+        var session = await harness.StartSessionAsync();
+
+        // Five minutes of polls, one a second: nothing changes but the countdown of the setpoint.
+        for (var second = 0; second < 300; second++)
+        {
+            await harness.PollAsync(ChargerFactory.CreateSingleSocket(setpointValidForSeconds: 300 - second));
+            await session.TickAsync(None);
+            harness.Time.Advance(TimeSpan.FromSeconds(1));
+        }
+
+        var state = harness.Connection.PublishedTo(StateTopic);
+        Assert.Equal(5, state.Count);
+
+        // Each heartbeat carries the value of that moment, not the one first published.
+        Assert.Contains("\"socket1_slave_max_current_valid_time\":300,", state[0].Payload);
+        Assert.Contains("\"socket1_slave_max_current_valid_time\":240,", state[1].Payload);
+        Assert.Contains("\"socket1_slave_max_current_valid_time\":60,", state[4].Payload);
+    }
+
+    [Fact]
+    public async Task ATickingValue_GoesOutWithTheNextRealChange()
+    {
+        var harness = Harness();
+        var session = await harness.StartSessionAsync();
+        await harness.PollAsync(ChargerFactory.CreateSingleSocket(realPower: 1000f, setpointValidForSeconds: 60));
+        await session.TickAsync(None);
+
+        harness.Time.Advance(TimeSpan.FromSeconds(2));
+        await harness.PollAsync(ChargerFactory.CreateSingleSocket(realPower: 1000f, setpointValidForSeconds: 58));
+        await session.TickAsync(None);
+        Assert.Single(harness.Connection.PublishedTo(StateTopic));
+
+        harness.Time.Advance(TimeSpan.FromSeconds(2));
+        await harness.PollAsync(ChargerFactory.CreateSingleSocket(realPower: 2000f, setpointValidForSeconds: 56));
+        await session.TickAsync(None);
+
+        var state = harness.Connection.PublishedTo(StateTopic);
+        Assert.Equal(2, state.Count);
+        Assert.Contains("\"socket1_slave_max_current_valid_time\":56,", state[1].Payload);
+    }
+
+    [Fact]
+    public async Task WhenTheSetpointExpires_TheStateIsPublishedAtOnce()
+    {
+        var harness = Harness();
+        var session = await harness.StartSessionAsync();
+        await harness.PollAsync(ChargerFactory.CreateSingleSocket(setpointValidForSeconds: 1));
+        await session.TickAsync(None);
+
+        harness.Time.Advance(TimeSpan.FromSeconds(1));
+        await harness.PollAsync(ChargerFactory.CreateSingleSocket(setpointValidForSeconds: 0));
+        await session.TickAsync(None);
+
+        var state = harness.Connection.PublishedTo(StateTopic);
+        Assert.Equal(2, state.Count);
+        Assert.Contains("\"socket1_slave_max_current_valid\":false,", state[1].Payload);
+        Assert.Contains("\"socket1_slave_max_current_valid_time\":0,", state[1].Payload);
+    }
+
+    [Fact]
     public async Task AChargingCharger_ProducesAtMostOneStateMessagePerSecond()
     {
         var harness = Harness();

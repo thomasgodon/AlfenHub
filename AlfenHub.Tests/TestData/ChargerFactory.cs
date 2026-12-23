@@ -16,13 +16,21 @@ internal static class ChargerFactory
         double realEnergyDelivered = 1234d,
         Mode3State mode3State = Mode3State.C2,
         float slaveMaxCurrent = 10f,
-        float actualAppliedMaxCurrent = 8f)
+        float actualAppliedMaxCurrent = 8f,
+        double setpointValidForSeconds = 60,
+        double uptimeSeconds = 180_000,
+        double stationTimeOffsetSeconds = 0,
+        double meterValueAgeSeconds = 0.25)
     {
         var socket = BuildSocket(
             new SocketId(1), meterState, currentSum, realPower, realEnergyDelivered,
-            mode3State, slaveMaxCurrent, actualAppliedMaxCurrent);
+            mode3State, slaveMaxCurrent, actualAppliedMaxCurrent, setpointValidForSeconds, meterValueAgeSeconds);
 
-        return Build(totalSockets: 1, sockets: [socket]);
+        return Build(
+            totalSockets: 1,
+            sockets: [socket],
+            uptime: TimeSpan.FromSeconds(uptimeSeconds),
+            stationTime: StationTime.AddSeconds(stationTimeOffsetSeconds));
     }
 
     public static Charger CreateDualSocket()
@@ -48,7 +56,12 @@ internal static class ChargerFactory
 
     public static ushort[] NaNFill(int registerCount) => Enumerable.Repeat((ushort)0xFFFF, registerCount).ToArray();
 
-    private static Charger Build(ushort totalSockets, IEnumerable<Socket> sockets, bool stationValuesKnown = true) =>
+    private static Charger Build(
+        ushort totalSockets,
+        IEnumerable<Socket> sockets,
+        bool stationValuesKnown = true,
+        TimeSpan? uptime = null,
+        DateTimeOffset? stationTime = null) =>
         Charger.FromSnapshot(
             stationActiveMaxCurrent: stationValuesKnown ? new ElectricCurrent(32f) : null,
             temperature: stationValuesKnown ? new Temperature(21.5f) : null,
@@ -61,8 +74,8 @@ internal static class ChargerFactory
             firmwareVersion: "6.1.0-4159",
             platformType: "NG910",
             serialNumber: "00000R000",
-            stationTime: StationTime,
-            uptime: TimeSpan.FromHours(50),
+            stationTime: stationTime ?? StationTime,
+            uptime: uptime ?? TimeSpan.FromHours(50),
             timeZoneOffset: TimeSpan.FromHours(2));
 
     private static Socket BuildSocket(
@@ -73,13 +86,15 @@ internal static class ChargerFactory
         double realEnergyDelivered,
         Mode3State mode3State,
         float slaveMaxCurrent,
-        float actualAppliedMaxCurrent)
+        float actualAppliedMaxCurrent,
+        double setpointValidForSeconds = 60,
+        double meterValueAgeSeconds = 0.25)
     {
         var energy = new EnergyMeasurements
         {
             MeterState = meterState,
             MeterType = MeterType.Rtu,
-            MeterLastValueTimestamp = TimeSpan.FromMilliseconds(250),
+            MeterLastValueTimestamp = TimeSpan.FromSeconds(meterValueAgeSeconds),
 
             VoltageL1N = new Voltage(230f),
             VoltageL2N = new Voltage(231f),
@@ -137,7 +152,7 @@ internal static class ChargerFactory
             Availability = 1,
             Mode3State = mode3State,
             ActualAppliedMaxCurrent = new ElectricCurrent(actualAppliedMaxCurrent),
-            SlaveMaxCurrent = new MaxCurrentSetpoint(new ElectricCurrent(slaveMaxCurrent), TimeSpan.FromSeconds(60)),
+            SlaveMaxCurrent = new MaxCurrentSetpoint(new ElectricCurrent(slaveMaxCurrent), TimeSpan.FromSeconds(setpointValidForSeconds)),
             ActiveLoadBalancingSafeCurrent = new ElectricCurrent(6f),
             ModbusSlaveReceivedSetPointAccountedFor = 1,
             ChargePhases = 3,

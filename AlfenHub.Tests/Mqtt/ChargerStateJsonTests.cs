@@ -61,6 +61,43 @@ public class ChargerStateJsonTests
     }
 
     [Fact]
+    public void BuildStable_IsTheStateWithoutItsVolatileValues()
+    {
+        var charger = ChargerFactory.CreateDualSocket();
+        var volatileKeys = MqttEntityCatalog.For(2)
+            .Where(entity => entity.Definition.Volatile)
+            .Select(entity => entity.Key)
+            .ToList();
+
+        var all = Keys(ChargerStateJson.Build(charger));
+        var stable = Keys(ChargerStateJson.BuildStable(charger));
+
+        Assert.Contains("socket1_slave_max_current_valid_time", volatileKeys);
+        Assert.Contains("socket2_slave_max_current_valid_time", volatileKeys);
+        Assert.Equal(all.Except(volatileKeys), stable);
+    }
+
+    [Fact]
+    public void BuildStable_DoesNotChangeWhenOnlyAVolatileValueChanges()
+    {
+        var before = ChargerFactory.CreateSingleSocket(setpointValidForSeconds: 60);
+        var after = ChargerFactory.CreateSingleSocket(setpointValidForSeconds: 59);
+
+        Assert.NotEqual(ChargerStateJson.Build(before), ChargerStateJson.Build(after));
+        Assert.Equal(ChargerStateJson.BuildStable(before), ChargerStateJson.BuildStable(after));
+    }
+
+    [Fact]
+    public void BuildStable_ChangesWhenTheSetpointExpires()
+    {
+        // The valid time itself is volatile, but "valid" is not: the fall-back is never missed.
+        var before = ChargerFactory.CreateSingleSocket(setpointValidForSeconds: 1);
+        var after = ChargerFactory.CreateSingleSocket(setpointValidForSeconds: 0);
+
+        Assert.NotEqual(ChargerStateJson.BuildStable(before), ChargerStateJson.BuildStable(after));
+    }
+
+    [Fact]
     public void Build_IsTheSameTextForTheSameReadings()
     {
         var first = ChargerStateJson.Build(ChargerFactory.CreateSingleSocket());

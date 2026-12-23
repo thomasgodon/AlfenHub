@@ -33,12 +33,15 @@ internal sealed class MqttSession
     private DiscoveryInput? _publishedDiscovery;
     private DateTimeOffset? _rediscoverAt;
     private bool? _publishedSourceOnline;
-    private string? _publishedStateJson;
+
+    // The published state without its volatile values: what the publish policy compares.
+    private string? _publishedStableJson;
     private DateTimeOffset? _statePublishedAt;
 
     // The state JSON of the snapshot it was built from, so a tick without a new snapshot costs nothing.
     private ChargerSnapshot? _jsonSnapshot;
     private string? _json;
+    private string? _stableJson;
 
     public MqttSession(
         IMqttConnection connection,
@@ -115,12 +118,14 @@ internal sealed class MqttSession
             return;
         }
 
-        var json = StateJson(snapshot);
+        // Compared without the volatile values (uptime, clock, a countdown): those go out with the
+        // next real change and with every heartbeat, but never cause a message by themselves.
+        var (json, stableJson) = StateJson(snapshot);
         if (StatePublishPolicy.ShouldPublish(
-                sourceOnline, json, _publishedStateJson, _statePublishedAt, now,
+                sourceOnline, stableJson, _publishedStableJson, _statePublishedAt, now,
                 _options.MinPublishInterval, _options.HeartbeatInterval))
         {
-            await PublishStateAsync(json, now, cancellationToken);
+            await PublishStateAsync(json, stableJson, now, cancellationToken);
         }
     }
 
@@ -290,7 +295,7 @@ internal sealed class MqttSession
         // have their values at once. Availability and state follow below, in the same tick.
         await PublishStatusAsync(MqttTopics.Online, cancellationToken);
         _publishedSourceOnline = null;
-        _publishedStateJson = null;
+        _publishedStableJson = null;
         _statePublishedAt = null;
     }
 
@@ -301,15 +306,16 @@ internal sealed class MqttSession
     public Task StopAsync(CancellationToken cancellationToken)
         => PublishStatusAsync(MqttTopics.Offline, cancellationToken);
 
-    private string StateJson(ChargerSnapshot snapshot)
+    private (string Json, string StableJson) StateJson(ChargerSnapshot snapshot)
     {
-        if (!ReferenceEquals(snapshot, _jsonSnapshot) || _json is null)
+        if (!ReferenceEquals(snapshot, _jsonSnapshot) || _json is null || _stableJson is null)
         {
             _json = ChargerStateJson.Build(snapshot.Charger);
+            _stableJson = ChargerStateJson.BuildStable(snapshot.Charger);
             _jsonSnapshot = snapshot;
         }
 
-        return _json;
+        return (_json, _stableJson);
     }
 
     private Task PublishStatusAsync(string payload, CancellationToken cancellationToken)
@@ -338,10 +344,10 @@ internal sealed class MqttSession
         _publishedSourceOnline = sourceOnline;
     }
 
-    private async Task PublishStateAsync(string json, DateTimeOffset now, CancellationToken cancellationToken)
+    private async Task PublishStateAsync(string json, string stableJson, DateTimeOffset now, CancellationToken cancellationToken)
     {
         await _connection.PublishAsync(_topics.State, json, MqttQos.AtMostOnce, retain: true, cancellationToken);
-        _publishedStateJson = json;
+        _publishedStableJson = stableJson;
         _statePublishedAt = now;
     }
 }
