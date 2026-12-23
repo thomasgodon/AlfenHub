@@ -88,6 +88,7 @@ names.
 ### 5.2 Options
 
 Section `MqttOptions`, the same in every hub (environment: `MqttOptions__Host` and so on).
+In AlfenHub `Enabled` defaults to `true` since section 13; the table shows the contract.
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -126,7 +127,7 @@ State JSON:
 - values are rounded to what their unit deserves (whole watts, 3 decimals for kWh), so that
   measurement noise does not make every message different;
 - values that change every second by nature (uptime, the device clock, a timestamp) stay out
-  of the state JSON.
+  of the state JSON. (AlfenHub publishes them as volatile values since section 13.)
 
 Publish policy: publish when the JSON differs from the last one sent, at most once per
 `MinPublishInterval`, and at least once per `HeartbeatInterval`. Nothing is published to the
@@ -309,7 +310,7 @@ The option values are a proposal and become public interface with the first rele
 (decision 10i). `unavailable` and `unknown` are avoided on purpose: Home Assistant uses those
 words itself.
 
-**Left out of the state JSON** because they change every second (5.3): `C.Uptime`,
+*Superseded by section 13: every value below is offered now.* **Left out of the state JSON** because they change every second (5.3): `C.Uptime`,
 `C.StationTime`, `E.MeterLastValueTimestamp`, `S.SlaveMaxCurrent.ValidFor` (offered as the
 boolean `socket1_slave_max_current_valid`). They stay on the dashboard.
 
@@ -1085,3 +1086,51 @@ version; adding a key does not.
 | The broker password crosses the network unencrypted | TLS options, the start-up warning, and both layouts in the README (story 2, story 8) |
 | A test instance writes into real entities | its own `TopicPrefix` and `ClientId` (5.1), said in the README |
 | The MQTTnet 5 API differs from what is assumed here | only `MqttNetConnection` touches it; everything else is tested against `IMqttConnection` |
+
+## 13. Changes after the first release
+
+Decided by the author after v2.3.0. Where this section and an earlier one disagree, this one
+is what the code does; the README has the full key table.
+
+### 13a. A restart keeps the setpoint
+
+Replaces 10c. With its first reading after start-up the hub takes over a setpoint the charger
+still holds (valid time above zero, within 0 to the limit) and goes on repeating it
+(`ISetpointTakeover`). Nothing is stored on disk: a hub that was down for longer than the
+charger's validity time finds nothing to take over.
+
+### 13b. MQTT is the default output
+
+`MqttOptions.Enabled` defaults to `true` in AlfenHub (5.2 says `false`); KNX stays off until
+it is switched on. Without a `Host` the hub logs one warning - not an error - that names
+`MqttOptions__Host` and `MqttOptions__Enabled=false`, runs without MQTT, and shows the output
+as disabled on the dashboard.
+
+### 13c. Every value the hub reads is offered
+
+The lists "Left out of the state JSON" and "Not offered yet" in 6.1 are gone: the catalogue
+has a row for every property of the domain model (13 station keys, 58 per socket), and a test
+fails when one is missing. Added: line-to-line voltages, neutral current, per-phase power
+factor, apparent and reactive power, per-phase energies, apparent energy (VAh, no device
+class), meter type (text and `_code`), the age of the meter's last value, OCPP state (the
+charger's number, unchanged), number of sockets, Modbus table version, uptime, the station
+clock (ISO 8601 with its UTC offset), the time-zone offset, the identity texts, and the
+setpoint's valid time. Still out: the SCN block (registers 1400-1431) and a command for the
+charging phases (register 1215).
+
+### 13d. Values that tick every second are volatile, not left out
+
+Replaces the last rule of 5.3 for this hub. Uptime, the station clock, the age of the meter's
+last value and the setpoint's valid time are in the state JSON, but the publish policy
+compares the state without them. They go out with the next real change and with every
+heartbeat, and never cause a message by themselves, so an idle charger still sends one
+message per `HeartbeatInterval`. The moment a setpoint expires is published at once, because
+`socket1_slave_max_current_valid` changes with it.
+
+### 13e. More entities are enabled by default
+
+24 instead of 6: also the current sum, voltage, current and power per phase, frequency, power
+factor, charging phases, operative, safe current, setpoint valid, setpoint in use and the
+station max current. Home Assistant applies this only when it first sees an entity; on an
+existing installation the entities it already knows stay as they were. L2 and L3 are enabled
+on every station, because the registers do not tell how the station is wired.
