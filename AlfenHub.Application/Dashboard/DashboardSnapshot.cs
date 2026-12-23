@@ -43,9 +43,10 @@ public record DashboardSnapshot
     public required int TimeZoneOffsetMinutes { get; init; }
 
     /// <summary>
-    /// The status of every output (KNX, MQTT, …), shown as one pill each: disabled, enabled but not
-    /// connected, or connected. It travels with the snapshot, so while the charger is unreachable
-    /// (no snapshot) the page keeps the last status.
+    /// The status of every enabled output (KNX, MQTT, …), shown as one pill each: connecting or
+    /// connected. An output that is not enabled is not in the list, so the page does not show it.
+    /// It travels with the snapshot, so while the charger is unreachable (no snapshot) the page
+    /// keeps the last status.
     /// </summary>
     public required IReadOnlyList<OutputStatusDto> Outputs { get; init; }
 
@@ -75,14 +76,18 @@ public record DashboardSnapshot
     };
 }
 
-/// <summary>One output as the dashboard shows it. An output that is disabled is never "connected".</summary>
-public record OutputStatusDto(string Name, bool Enabled, bool Connected)
+/// <summary>One enabled output as the dashboard shows it: its name and whether it is connected.</summary>
+public record OutputStatusDto(string Name, bool Connected)
 {
-    public static OutputStatusDto From(IChargerOutput output)
-    {
-        var enabled = output.IsEnabled;
-        return new OutputStatusDto(output.Name, enabled, enabled && output.IsConnected);
-    }
+    /// <summary>
+    /// The outputs the dashboard shows, in registration order: only the enabled ones. An output
+    /// that is not enabled (KNX switched off, MQTT without a broker host) is left out.
+    /// </summary>
+    public static IReadOnlyList<OutputStatusDto> ForEnabled(IEnumerable<IChargerOutput> outputs)
+        => outputs
+            .Where(output => output.IsEnabled)
+            .Select(output => new OutputStatusDto(output.Name, output.IsConnected))
+            .ToList();
 }
 
 /// <summary>

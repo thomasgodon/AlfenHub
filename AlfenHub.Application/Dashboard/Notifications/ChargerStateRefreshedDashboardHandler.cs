@@ -37,7 +37,7 @@ internal sealed class ChargerStateRefreshedDashboardHandler
         if (_dashboardOptions.Enabled is false)
             return Task.CompletedTask;
 
-        var outputs = _outputs.Select(OutputStatusDto.From).ToList();
+        var outputs = OutputStatusDto.ForEnabled(_outputs);
         var snapshot = DashboardSnapshot.FromCharger(notification.Charger, outputs, DateTimeOffset.UtcNow);
         _broadcaster.Publish(JsonSerializer.Serialize(snapshot, JsonOptions));
 

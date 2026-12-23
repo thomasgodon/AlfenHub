@@ -84,15 +84,16 @@ docker run -d --name alfenhub -p 8080:8080 \
 ```
 
 > Without `MqttOptions__Host` the hub logs one warning at start-up and runs without MQTT
-> (the dashboard shows the output as disabled). Set `MqttOptions__Enabled=false` to silence it.
+> (the dashboard does not show the output). Set `MqttOptions__Enabled=false` to silence it.
 >
 > For KNX add `-e KnxOptions__Enabled=true -e KnxOptions__Host=knx.example.lan`. The KNX
 > group-address mappings come from the baked `appsettings.json`; override individual keys
 > with `KnxOptions__...` env vars as needed.
 
-The dashboard shows the hub's own version next to its name, and one pill per output:
-disabled, connecting or connected. (The pills are refreshed with every reading, so while the
-charger is unreachable they keep their last value.)
+The dashboard shows the hub's own version next to its name, and one pill per enabled output:
+connecting or connected. An output that is not enabled (KNX switched off, MQTT without a
+broker host) is not shown. (The pills are refreshed with every reading, so while the charger
+is unreachable they keep their last value.)
 
 ### docker compose
 

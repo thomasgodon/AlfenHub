@@ -128,9 +128,23 @@ public class DefaultConfigurationTests
 
         var latest = hub.GetRequiredService<IChargerSnapshotBroadcaster>().Latest;
         Assert.NotNull(latest);
+        // No output runs, so the dashboard shows none.
+        Assert.Contains("\"outputs\":[]", latest);
+    }
+
+    [Fact]
+    public async Task TheDashboard_ShowsOnlyTheOutputThatIsEnabled()
+    {
+        await using var hub = BuildHub(InMemory(("MqttOptions:Host", "mqtt.example.com")));
+
+        var charger = ChargerFactory.CreateSingleSocket();
+        hub.GetRequiredService<IMaxCurrentLimit>().Observe(charger);
+        await hub.GetRequiredService<IPublisher>().Publish(new ChargerStateRefreshedNotification(charger));
+
+        // MQTT has its broker host (not connected: nothing runs the publisher here); KNX is off.
         Assert.Contains(
-            "\"outputs\":[{\"name\":\"KNX\",\"enabled\":false,\"connected\":false},{\"name\":\"MQTT\",\"enabled\":false,\"connected\":false}]",
-            latest);
+            "\"outputs\":[{\"name\":\"MQTT\",\"connected\":false}]",
+            hub.GetRequiredService<IChargerSnapshotBroadcaster>().Latest);
     }
 
     [Theory]

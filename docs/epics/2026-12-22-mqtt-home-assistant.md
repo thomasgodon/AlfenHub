@@ -1104,8 +1104,8 @@ charger's validity time finds nothing to take over.
 
 `MqttOptions.Enabled` defaults to `true` in AlfenHub (5.2 says `false`); KNX stays off until
 it is switched on. Without a `Host` the hub logs one warning - not an error - that names
-`MqttOptions__Host` and `MqttOptions__Enabled=false`, runs without MQTT, and shows the output
-as disabled on the dashboard.
+`MqttOptions__Host` and `MqttOptions__Enabled=false`, runs without MQTT, and does not show the
+output on the dashboard (see 13f).
 
 ### 13c. Every value the hub reads is offered
 
@@ -1135,3 +1135,10 @@ factor, charging phases, operative, safe current, setpoint valid, setpoint in us
 station max current. Home Assistant applies this only when it first sees an entity; on an
 existing installation the entities it already knows stay as they were. L2 and L3 are enabled
 on every station, because the registers do not tell how the station is wired.
+
+### 13f. The dashboard shows only the enabled outputs
+
+Replaces the three-state pill of story 7. An output that is not enabled (KNX switched off, MQTT
+switched off or without a `Host`) is left out of the dashboard snapshot and gets no pill. An
+enabled output has two states: connecting or connected. The snapshot's `outputs` entries are
+`name` and `connected`; `enabled` is gone.

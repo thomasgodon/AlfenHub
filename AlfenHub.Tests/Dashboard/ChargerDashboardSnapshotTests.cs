@@ -19,8 +19,8 @@ public class ChargerDashboardSnapshotTests
     {
         IReadOnlyList<OutputStatusDto> outputs =
         [
-            new("KNX", Enabled: false, Connected: false),
-            new("MQTT", Enabled: true, Connected: true)
+            new("KNX", Connected: false),
+            new("MQTT", Connected: true)
         ];
 
         var snapshot = DashboardSnapshot.FromCharger(ChargerFactory.CreateSingleSocket(), outputs, Timestamp);
@@ -38,37 +38,85 @@ public class ChargerDashboardSnapshotTests
     }
 
     [Theory]
-    [InlineData(false, false, false, false)] // disabled
-    [InlineData(true, false, true, false)]   // enabled, not connected yet
-    [InlineData(true, true, true, true)]     // connected
-    [InlineData(false, true, false, false)]  // a disabled output is never shown as connected
-    public void OutputStatus_HasThreeStates(bool isEnabled, bool isConnected, bool enabled, bool connected)
+    [InlineData(false)] // enabled, not connected yet
+    [InlineData(true)]  // connected
+    public void OutputStatus_OfAnEnabledOutput_HasTwoStates(bool isConnected)
     {
-        var output = new FakeChargerOutput { Name = "MQTT", IsEnabled = isEnabled, IsConnected = isConnected };
+        var output = new FakeChargerOutput { Name = "MQTT", IsEnabled = true, IsConnected = isConnected };
 
-        Assert.Equal(new OutputStatusDto("MQTT", enabled, connected), OutputStatusDto.From(output));
+        Assert.Equal([new OutputStatusDto("MQTT", isConnected)], OutputStatusDto.ForEnabled([output]));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // not even when it claims to be connected
+    public void OutputStatus_LeavesOutAnOutputThatIsNotEnabled(bool isConnected)
+    {
+        var output = new FakeChargerOutput { Name = "KNX", IsEnabled = false, IsConnected = isConnected };
+
+        Assert.Empty(OutputStatusDto.ForEnabled([output]));
     }
 
     [Fact]
-    public async Task Handler_PublishesTheStatusOfEveryOutput_InRegistrationOrder()
+    public void OutputStatus_KeepsTheRegistrationOrder()
+    {
+        var statuses = OutputStatusDto.ForEnabled(
+        [
+            new FakeChargerOutput { Name = "KNX", IsEnabled = true },
+            new FakeChargerOutput { Name = "Other", IsEnabled = false },
+            new FakeChargerOutput { Name = "MQTT", IsEnabled = true, IsConnected = true }
+        ]);
+
+        Assert.Equal([new OutputStatusDto("KNX", false), new OutputStatusDto("MQTT", true)], statuses);
+    }
+
+    private static async Task<string?> PublishedSnapshot(params FakeChargerOutput[] outputs)
     {
         var broadcaster = new ChargerSnapshotBroadcaster();
         var handler = new ChargerStateRefreshedDashboardHandler(
             broadcaster,
-            [
-                new FakeChargerOutput { Name = "KNX", IsEnabled = false },
-                new FakeChargerOutput { Name = "MQTT", IsEnabled = true, IsConnected = true }
-            ],
+            outputs,
             Microsoft.Extensions.Options.Options.Create(new DashboardOptions { Enabled = true }));
 
         await handler.Handle(
             new ChargerStateRefreshedNotification(ChargerFactory.CreateSingleSocket()), CancellationToken.None);
 
-        // What the page reads: camelCase, one entry per output.
+        return broadcaster.Latest;
+    }
+
+    [Fact]
+    public async Task Handler_PublishesTheStatusOfEveryEnabledOutput_InRegistrationOrder()
+    {
+        var latest = await PublishedSnapshot(
+            new FakeChargerOutput { Name = "KNX", IsEnabled = true },
+            new FakeChargerOutput { Name = "MQTT", IsEnabled = true, IsConnected = true });
+
+        // What the page reads: camelCase, one entry per enabled output.
         Assert.Contains(
-            "\"outputs\":[{\"name\":\"KNX\",\"enabled\":false,\"connected\":false},{\"name\":\"MQTT\",\"enabled\":true,\"connected\":true}]",
-            broadcaster.Latest);
-        Assert.DoesNotContain("knxEnabled", broadcaster.Latest);
+            "\"outputs\":[{\"name\":\"KNX\",\"connected\":false},{\"name\":\"MQTT\",\"connected\":true}]",
+            latest);
+        Assert.DoesNotContain("knxEnabled", latest);
+    }
+
+    [Fact]
+    public async Task Handler_LeavesOutAnOutputThatIsNotEnabled()
+    {
+        var latest = await PublishedSnapshot(
+            new FakeChargerOutput { Name = "KNX", IsEnabled = false },
+            new FakeChargerOutput { Name = "MQTT", IsEnabled = true, IsConnected = true });
+
+        Assert.Contains("\"outputs\":[{\"name\":\"MQTT\",\"connected\":true}]", latest);
+        Assert.DoesNotContain("KNX", latest);
+    }
+
+    [Fact]
+    public async Task Handler_PublishesNoOutputs_WhenNoneIsEnabled()
+    {
+        var latest = await PublishedSnapshot(
+            new FakeChargerOutput { Name = "KNX", IsEnabled = false },
+            new FakeChargerOutput { Name = "MQTT", IsEnabled = false });
+
+        Assert.Contains("\"outputs\":[]", latest);
     }
 
     [Fact]

@@ -29,7 +29,7 @@ internal sealed class MqttOutput : IChargerOutput
 
     /// <summary>
     /// MQTT is on by default, but without a broker host it does nothing: then it counts as disabled,
-    /// so the dashboard does not show "connecting…" forever.
+    /// so the dashboard does not show it (instead of "connecting…" forever).
     /// </summary>
     public bool IsEnabled => _options.IsActive;
 

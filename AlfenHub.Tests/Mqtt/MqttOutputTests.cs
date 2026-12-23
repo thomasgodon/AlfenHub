@@ -53,7 +53,7 @@ public class MqttOutputTests
         Assert.False(enabled.Output.IsConnected);
         Assert.False(disabled.Output.IsEnabled);
 
-        // On by default, but with nothing to connect to: shown as disabled, not as "connecting…".
+        // On by default, but with nothing to connect to: not shown at all, rather than "connecting…".
         Assert.False(withoutHost.Output.IsEnabled);
     }
 }
