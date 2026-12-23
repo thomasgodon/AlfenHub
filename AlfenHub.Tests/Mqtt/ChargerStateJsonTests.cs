@@ -30,7 +30,13 @@ public class ChargerStateJsonTests
         "slave_max_current_valid_time", "slave_max_current_accounted_for"
     ];
 
-    private static readonly string[] StationKeys = ["station_temperature", "station_active_max_current"];
+    private static readonly string[] StationKeys =
+    [
+        "station_temperature", "station_active_max_current", "station_ocpp_state", "station_socket_count",
+        "station_modbus_table_version", "station_uptime", "station_time", "station_time_zone_offset",
+        "station_name", "station_manufacturer", "station_firmware_version", "station_platform_type",
+        "station_serial_number"
+    ];
 
     private static JsonElement Parse(string json) => JsonDocument.Parse(json).RootElement;
 
@@ -46,19 +52,74 @@ public class ChargerStateJsonTests
     }
 
     [Fact]
-    public void Build_HoldsNoneOfTheTickingValues()
+    public void TheValuesThatTickEverySecond_AreExactlyTheVolatileOnes()
     {
-        var keys = Keys(ChargerStateJson.Build(ChargerFactory.CreateDualSocket()));
+        var volatileKeys = MqttEntityCatalog.For(2)
+            .Where(entity => entity.Definition.Volatile)
+            .Select(entity => entity.Key);
 
-        // Uptime, the station clock and the meter timestamp change every second.
-        Assert.DoesNotContain(keys, key =>
-            key.Contains("uptime") || key.Contains("clock") || key.Contains("timestamp") ||
-            key.Contains("station_time"));
-
-        // The one time that is published: the setpoint's valid time, steady while the hub re-writes it.
+        // Uptime, the station clock, the age of the meter's last value and the setpoint's countdown.
         Assert.Equal(
-            ["socket1_slave_max_current_valid_time", "socket2_slave_max_current_valid_time"],
-            keys.Where(key => key.Contains("time")));
+            [
+                "station_uptime", "station_time",
+                "socket1_meter_last_value_age", "socket1_slave_max_current_valid_time",
+                "socket2_meter_last_value_age", "socket2_slave_max_current_valid_time"
+            ],
+            volatileKeys);
+    }
+
+    [Fact]
+    public void BuildStable_DoesNotChangeWhenOnlyTheClocksTick()
+    {
+        var before = ChargerFactory.CreateSingleSocket();
+        var after = ChargerFactory.CreateSingleSocket(
+            setpointValidForSeconds: 59,
+            uptimeSeconds: 180_001,
+            stationTimeOffsetSeconds: 1,
+            meterValueAgeSeconds: 0.9);
+
+        Assert.NotEqual(ChargerStateJson.Build(before), ChargerStateJson.Build(after));
+        Assert.Equal(ChargerStateJson.BuildStable(before), ChargerStateJson.BuildStable(after));
+    }
+
+    [Fact]
+    public void Build_WritesTheStationValues()
+    {
+        var json = ChargerStateJson.Build(ChargerFactory.CreateSingleSocket());
+        var root = Parse(json);
+
+        Assert.Equal(2, root.GetProperty("station_ocpp_state").GetInt32());
+        Assert.Equal(1, root.GetProperty("station_socket_count").GetInt32());
+        Assert.Equal(1, root.GetProperty("station_modbus_table_version").GetInt32());
+        Assert.Equal(180_000, root.GetProperty("station_uptime").GetInt32()); // s
+        Assert.Equal(120, root.GetProperty("station_time_zone_offset").GetInt32()); // min
+        Assert.Equal("ALF_1000", root.GetProperty("station_name").GetString());
+        Assert.Equal("Alfen NV", root.GetProperty("station_manufacturer").GetString());
+        Assert.Equal("6.1.0-4159", root.GetProperty("station_firmware_version").GetString());
+        Assert.Equal("NG910", root.GetProperty("station_platform_type").GetString());
+        Assert.Equal("00000R000", root.GetProperty("station_serial_number").GetString());
+
+        // ISO 8601 with the station's offset, the "+" not escaped.
+        Assert.Contains("\"station_time\":\"2026-06-26T14:30:00+02:00\",", json);
+    }
+
+    [Fact]
+    public void Build_WritesWhatTheStationDidNotReportAsNull()
+    {
+        // No product identification at all: empty texts and no valid date.
+        var charger = Charger.FromSnapshot(null, null, 0, 1, []);
+
+        var root = Parse(ChargerStateJson.Build(charger));
+
+        string[] unknown =
+        [
+            "station_time", "station_name", "station_manufacturer", "station_firmware_version",
+            "station_platform_type", "station_serial_number"
+        ];
+        foreach (var key in unknown)
+        {
+            Assert.Equal(JsonValueKind.Null, root.GetProperty(key).ValueKind);
+        }
     }
 
     [Fact]

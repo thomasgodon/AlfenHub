@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using AlfenHub.Domain.Charging;
 
@@ -18,6 +19,12 @@ namespace AlfenHub.Infrastructure.Mqtt;
 /// </summary>
 internal static class ChargerStateJson
 {
+    private static readonly JsonWriterOptions WriterOptions = new()
+    {
+        // Keeps the "+" of a UTC offset ("+02:00") readable on the wire; MQTT payloads are UTF-8, not HTML.
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+    };
+
     public static string Build(Charger charger)
         => Build(charger, MqttEntityCatalog.For(MqttEntityCatalog.SocketCount(charger)));
 
@@ -35,7 +42,7 @@ internal static class ChargerStateJson
     private static string Write(Charger charger, IReadOnlyList<MqttEntity> entities, bool includeVolatile)
     {
         var buffer = new ArrayBufferWriter<byte>(4096);
-        using (var writer = new Utf8JsonWriter(buffer))
+        using (var writer = new Utf8JsonWriter(buffer, WriterOptions))
         {
             writer.WriteStartObject();
 

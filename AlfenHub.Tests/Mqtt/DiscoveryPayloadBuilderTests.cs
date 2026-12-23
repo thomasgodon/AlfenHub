@@ -163,7 +163,7 @@ public class DiscoveryPayloadBuilderTests
     {
         var keys = Root(Build()).GetProperty("cmps").EnumerateObject().Select(component => component.Name).ToList();
 
-        Assert.Equal(60, keys.Count);
+        Assert.Equal(71, keys.Count);
         Assert.Equal("station_temperature", keys[0]);
         Assert.Equal("station_active_max_current", keys[1]);
         Assert.Equal(
@@ -216,6 +216,41 @@ public class DiscoveryPayloadBuilderTests
         Assert.Equal("current", maxCurrent.GetProperty("device_class").GetString());
         Assert.False(maxCurrent.GetProperty("enabled_by_default").GetBoolean());
         Assert.Equal("diagnostic", maxCurrent.GetProperty("entity_category").GetString());
+    }
+
+    /// <summary>Key suffix, name, unit, device class.</summary>
+    public static readonly TheoryData<string, string, string?, string?> OtherStationEntities = new()
+    {
+        { "ocpp_state", "OCPP state", null, null },
+        { "socket_count", "Number of sockets", null, null },
+        { "modbus_table_version", "Modbus table version", null, null },
+        { "uptime", "Uptime", "s", "duration" },
+        { "time", "Station clock", null, "timestamp" },
+        { "time_zone_offset", "Time zone offset", "min", "duration" },
+        { "name", "Station name", null, null },
+        { "manufacturer", "Manufacturer", null, null },
+        { "firmware_version", "Firmware version", null, null },
+        { "platform_type", "Platform type", null, null },
+        { "serial_number", "Serial number", null, null }
+    };
+
+    [Theory]
+    [MemberData(nameof(OtherStationEntities))]
+    public void TheRestOfTheStation_IsDiagnostic_AndDisabledByDefault(
+        string suffix, string name, string? unit, string? deviceClass)
+    {
+        var key = $"station_{suffix}";
+        var component = Component(Build(), key);
+
+        Assert.Equal("sensor", component.GetProperty("p").GetString());
+        Assert.Equal($"alfenhub_charger_{key}", component.GetProperty("unique_id").GetString());
+        Assert.Equal(name, component.GetProperty("name").GetString());
+        Assert.Equal(unit, Text(component, "unit_of_measurement"));
+        Assert.Equal(deviceClass, Text(component, "device_class"));
+        Assert.Null(Text(component, "state_class"));
+        Assert.Equal($"{{{{ value_json.{key} }}}}", component.GetProperty("value_template").GetString());
+        Assert.False(component.GetProperty("enabled_by_default").GetBoolean());
+        Assert.Equal("diagnostic", component.GetProperty("entity_category").GetString());
     }
 
     [Fact]
@@ -313,6 +348,9 @@ public class DiscoveryPayloadBuilderTests
     [InlineData("socket1_mode3_state_code")]
     [InlineData("socket1_meter_state")]
     [InlineData("socket1_meter_type_code")]
+    [InlineData("station_ocpp_state")]
+    [InlineData("station_socket_count")]
+    [InlineData("station_modbus_table_version")]
     public void PlainIntegerSensors_ExpectANumber_SoNullShowsAsUnknown(string key)
     {
         Assert.Equal(0, Component(Build(), key).GetProperty("suggested_display_precision").GetInt32());
@@ -332,7 +370,7 @@ public class DiscoveryPayloadBuilderTests
     {
         var components = Root(Build(socketCount: 2, limit: 32)).GetProperty("cmps");
 
-        Assert.Equal(118, components.EnumerateObject().Count());
+        Assert.Equal(129, components.EnumerateObject().Count());
 
         var first = components.GetProperty("socket1_real_power_sum");
         var second = components.GetProperty("socket2_real_power_sum");

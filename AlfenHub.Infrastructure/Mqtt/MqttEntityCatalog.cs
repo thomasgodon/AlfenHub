@@ -1,3 +1,4 @@
+using System.Globalization;
 using AlfenHub.Domain.Charging;
 
 namespace AlfenHub.Infrastructure.Mqtt;
@@ -86,10 +87,10 @@ internal sealed record MqttEntity(string Key, MqttEntityDefinition Definition, i
 /// one is a breaking change and needs a major version. Adding a row is not.
 /// </para>
 /// <para>
-/// Left out on purpose because they change every second by nature: uptime, the station clock and
-/// the meter's last-value timestamp. They stay on the dashboard. The setpoint's remaining valid
-/// time is offered (<c>slave_max_current_valid_time</c>): it is steady while the hub re-writes the
-/// setpoint, and it is what shows that the charger is about to fall back to its safe current.
+/// EVERY value the hub reads from the charger has a row here (a test checks it): nothing is left
+/// to KNX or the dashboard alone. Values that change every second by nature - uptime, the station
+/// clock, the age of the meter's last value, the setpoint's remaining valid time - are marked
+/// <see cref="MqttEntityDefinition.Volatile"/>, so they do not cause a message every second.
 /// </para>
 /// </summary>
 internal static class MqttEntityCatalog
@@ -120,6 +121,74 @@ internal static class MqttEntityCatalog
             KeySuffix = "active_max_current", Name = "Station max current",
             Unit = "A", DeviceClass = "current", StateClass = Measurement, Diagnostic = true,
             StationValue = charger => Rounded(charger.StationActiveMaxCurrent?.Amperes, 1)
+        },
+
+        // --- the rest of the station (registers 100-178 and 1104-1105), diagnostic ---
+        new()
+        {
+            // Register 1104, as the charger reports it: whether a back office is connected. The
+            // meaning of each number is not in the Alfen specification, so it is passed on unchanged.
+            KeySuffix = "ocpp_state", Name = "OCPP state", Diagnostic = true, SuggestedDisplayPrecision = 0,
+            StationValue = charger => (long)charger.OcppState
+        },
+        new()
+        {
+            KeySuffix = "socket_count", Name = "Number of sockets", Diagnostic = true, SuggestedDisplayPrecision = 0,
+            StationValue = charger => (long)charger.TotalSockets
+        },
+        new()
+        {
+            KeySuffix = "modbus_table_version", Name = "Modbus table version",
+            Diagnostic = true, SuggestedDisplayPrecision = 0,
+            StationValue = charger => (long)charger.ModbusTableVersion
+        },
+        new()
+        {
+            KeySuffix = "uptime", Name = "Uptime",
+            Unit = "s", DeviceClass = "duration", Diagnostic = true, Volatile = true,
+            StationValue = charger => Whole(charger.Uptime.TotalSeconds)
+        },
+        new()
+        {
+            // The station's own clock, with its offset from UTC (ISO 8601). Null when the station
+            // reported no valid date.
+            KeySuffix = "time", Name = "Station clock",
+            DeviceClass = "timestamp", Diagnostic = true, Volatile = true,
+            StationValue = charger => charger.StationTime == default
+                ? null
+                : charger.StationTime.ToString("yyyy-MM-dd'T'HH:mm:sszzz", CultureInfo.InvariantCulture)
+        },
+        new()
+        {
+            // Offset from UTC, as configured on the station.
+            KeySuffix = "time_zone_offset", Name = "Time zone offset",
+            Unit = "min", DeviceClass = "duration", Diagnostic = true,
+            StationValue = charger => (long)charger.TimeZoneOffset.TotalMinutes
+        },
+        new()
+        {
+            KeySuffix = "name", Name = "Station name", Diagnostic = true,
+            StationValue = charger => Text(charger.Name)
+        },
+        new()
+        {
+            KeySuffix = "manufacturer", Name = "Manufacturer", Diagnostic = true,
+            StationValue = charger => Text(charger.Manufacturer)
+        },
+        new()
+        {
+            KeySuffix = "firmware_version", Name = "Firmware version", Diagnostic = true,
+            StationValue = charger => Text(charger.FirmwareVersion)
+        },
+        new()
+        {
+            KeySuffix = "platform_type", Name = "Platform type", Diagnostic = true,
+            StationValue = charger => Text(charger.PlatformType)
+        },
+        new()
+        {
+            KeySuffix = "serial_number", Name = "Serial number", Diagnostic = true,
+            StationValue = charger => Text(charger.SerialNumber)
         }
     ];
 
@@ -547,6 +616,9 @@ internal static class MqttEntityCatalog
     private static object? Rounded(float? value, int decimals)
         // "+ 0.0" turns a negative zero into a plain zero (it would be written as "-0").
         => value is { } known ? Math.Round((double)known, decimals, MidpointRounding.AwayFromZero) + 0.0 : null;
+
+    /// <summary>A text the charger did not report (an empty register) is unknown, not an empty text.</summary>
+    private static object? Text(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;
 
     private static object? Rounded(double? value, int decimals)
         => value is { } known ? Math.Round(known, decimals, MidpointRounding.AwayFromZero) + 0.0 : null;

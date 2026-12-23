@@ -80,7 +80,12 @@ public class MqttSessionStateTests
         // Five minutes of polls, one a second: nothing changes but the countdown of the setpoint.
         for (var second = 0; second < 300; second++)
         {
-            await harness.PollAsync(ChargerFactory.CreateSingleSocket(setpointValidForSeconds: 300 - second));
+            // ... and the station's uptime and clock, and the age of the meter's last value.
+            await harness.PollAsync(ChargerFactory.CreateSingleSocket(
+                setpointValidForSeconds: 300 - second,
+                uptimeSeconds: 1000 + second,
+                stationTimeOffsetSeconds: second,
+                meterValueAgeSeconds: second % 3));
             await session.TickAsync(None);
             harness.Time.Advance(TimeSpan.FromSeconds(1));
         }
@@ -92,6 +97,8 @@ public class MqttSessionStateTests
         Assert.Contains("\"socket1_slave_max_current_valid_time\":300,", state[0].Payload);
         Assert.Contains("\"socket1_slave_max_current_valid_time\":240,", state[1].Payload);
         Assert.Contains("\"socket1_slave_max_current_valid_time\":60,", state[4].Payload);
+        Assert.Contains("\"station_uptime\":1000,", state[0].Payload);
+        Assert.Contains("\"station_uptime\":1240,", state[4].Payload);
     }
 
     [Fact]
