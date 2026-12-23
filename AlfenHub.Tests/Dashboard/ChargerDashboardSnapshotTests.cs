@@ -12,71 +12,22 @@ namespace AlfenHub.Tests.Dashboard;
 public class ChargerDashboardSnapshotTests
 {
     private static readonly DateTimeOffset Timestamp = new(2026, 6, 26, 12, 0, 0, TimeSpan.Zero);
-    private static readonly IReadOnlyList<OutputStatusDto> NoOutputs = [];
-
-    [Fact]
-    public void FromCharger_MapsTheOutputStatuses()
-    {
-        IReadOnlyList<OutputStatusDto> outputs =
-        [
-            new("KNX", Connected: false),
-            new("MQTT", Connected: true)
-        ];
-
-        var snapshot = DashboardSnapshot.FromCharger(ChargerFactory.CreateSingleSocket(), outputs, Timestamp);
-
-        Assert.Equal(outputs, snapshot.Outputs);
-    }
 
     [Fact]
     public void FromCharger_CarriesTheHubsOwnVersion()
     {
-        var snapshot = DashboardSnapshot.FromCharger(ChargerFactory.CreateSingleSocket(), NoOutputs, Timestamp);
+        var snapshot = DashboardSnapshot.FromCharger(ChargerFactory.CreateSingleSocket(), Timestamp);
 
         Assert.Equal(AlfenHub.Application.HubVersion.Current, snapshot.HubVersion);
         Assert.False(string.IsNullOrWhiteSpace(snapshot.HubVersion));
     }
 
-    [Theory]
-    [InlineData(false)] // enabled, not connected yet
-    [InlineData(true)]  // connected
-    public void OutputStatus_OfAnEnabledOutput_HasTwoStates(bool isConnected)
-    {
-        var output = new FakeChargerOutput { Name = "MQTT", IsEnabled = true, IsConnected = isConnected };
-
-        Assert.Equal([new OutputStatusDto("MQTT", isConnected)], OutputStatusDto.ForEnabled([output]));
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)] // not even when it claims to be connected
-    public void OutputStatus_LeavesOutAnOutputThatIsNotEnabled(bool isConnected)
-    {
-        var output = new FakeChargerOutput { Name = "KNX", IsEnabled = false, IsConnected = isConnected };
-
-        Assert.Empty(OutputStatusDto.ForEnabled([output]));
-    }
-
-    [Fact]
-    public void OutputStatus_KeepsTheRegistrationOrder()
-    {
-        var statuses = OutputStatusDto.ForEnabled(
-        [
-            new FakeChargerOutput { Name = "KNX", IsEnabled = true },
-            new FakeChargerOutput { Name = "Other", IsEnabled = false },
-            new FakeChargerOutput { Name = "MQTT", IsEnabled = true, IsConnected = true }
-        ]);
-
-        Assert.Equal([new OutputStatusDto("KNX", false), new OutputStatusDto("MQTT", true)], statuses);
-    }
-
-    private static async Task<string?> PublishedSnapshot(params FakeChargerOutput[] outputs)
+    private static async Task<string?> PublishedSnapshot(bool dashboardEnabled = true)
     {
         var broadcaster = new ChargerSnapshotBroadcaster();
         var handler = new ChargerStateRefreshedDashboardHandler(
             broadcaster,
-            outputs,
-            Microsoft.Extensions.Options.Options.Create(new DashboardOptions { Enabled = true }));
+            Microsoft.Extensions.Options.Options.Create(new DashboardOptions { Enabled = dashboardEnabled }));
 
         await handler.Handle(
             new ChargerStateRefreshedNotification(ChargerFactory.CreateSingleSocket()), CancellationToken.None);
@@ -85,38 +36,30 @@ public class ChargerDashboardSnapshotTests
     }
 
     [Fact]
-    public async Task Handler_PublishesTheStatusOfEveryEnabledOutput_InRegistrationOrder()
+    public async Task Handler_PublishesTheReading_AsCamelCaseJson()
     {
-        var latest = await PublishedSnapshot(
-            new FakeChargerOutput { Name = "KNX", IsEnabled = true },
-            new FakeChargerOutput { Name = "MQTT", IsEnabled = true, IsConnected = true });
+        var latest = await PublishedSnapshot();
 
-        // What the page reads: camelCase, one entry per enabled output.
-        Assert.Contains(
-            "\"outputs\":[{\"name\":\"KNX\",\"connected\":false},{\"name\":\"MQTT\",\"connected\":true}]",
-            latest);
-        Assert.DoesNotContain("knxEnabled", latest);
+        Assert.NotNull(latest);
+        Assert.Contains("\"hubVersion\":", latest);
+        Assert.Contains("\"sockets\":[", latest);
     }
 
     [Fact]
-    public async Task Handler_LeavesOutAnOutputThatIsNotEnabled()
+    public async Task Handler_PublishesNoConnectionStatus_ThatIsTheStatusRequest()
     {
-        var latest = await PublishedSnapshot(
-            new FakeChargerOutput { Name = "KNX", IsEnabled = false },
-            new FakeChargerOutput { Name = "MQTT", IsEnabled = true, IsConnected = true });
+        var latest = await PublishedSnapshot();
 
-        Assert.Contains("\"outputs\":[{\"name\":\"MQTT\",\"connected\":true}]", latest);
-        Assert.DoesNotContain("KNX", latest);
+        // What the hub is connected to is GET /api/status (DashboardStatus), not part of a reading:
+        // a reading that carried it would freeze the pills whenever the charger gives none.
+        Assert.DoesNotContain("\"outputs\"", latest);
+        Assert.DoesNotContain("\"connected\"", latest);
     }
 
     [Fact]
-    public async Task Handler_PublishesNoOutputs_WhenNoneIsEnabled()
+    public async Task Handler_PublishesNothing_WhenTheDashboardIsSwitchedOff()
     {
-        var latest = await PublishedSnapshot(
-            new FakeChargerOutput { Name = "KNX", IsEnabled = false },
-            new FakeChargerOutput { Name = "MQTT", IsEnabled = false });
-
-        Assert.Contains("\"outputs\":[]", latest);
+        Assert.Null(await PublishedSnapshot(dashboardEnabled: false));
     }
 
     [Fact]
@@ -128,7 +71,7 @@ public class ChargerDashboardSnapshotTests
             mode3State: Mode3State.C2,
             slaveMaxCurrent: 10f);
 
-        var snapshot = DashboardSnapshot.FromCharger(charger, NoOutputs, Timestamp);
+        var snapshot = DashboardSnapshot.FromCharger(charger, Timestamp);
 
         Assert.Equal(Timestamp, snapshot.Timestamp);
         Assert.Equal(32f, snapshot.StationActiveMaxCurrentA);
@@ -153,7 +96,7 @@ public class ChargerDashboardSnapshotTests
     {
         var charger = ChargerFactory.CreateSingleSocket();
 
-        var snapshot = DashboardSnapshot.FromCharger(charger, NoOutputs, Timestamp);
+        var snapshot = DashboardSnapshot.FromCharger(charger, Timestamp);
 
         Assert.Equal("ALF_1000", snapshot.Name);
         Assert.Equal("Alfen NV", snapshot.Manufacturer);
@@ -170,7 +113,7 @@ public class ChargerDashboardSnapshotTests
     {
         var charger = ChargerFactory.CreateDualSocket();
 
-        var snapshot = DashboardSnapshot.FromCharger(charger, NoOutputs, Timestamp);
+        var snapshot = DashboardSnapshot.FromCharger(charger, Timestamp);
 
         Assert.Equal(2, snapshot.Sockets.Count);
         Assert.Equal(2, snapshot.Sockets[1].Id);
@@ -182,7 +125,7 @@ public class ChargerDashboardSnapshotTests
     {
         var charger = ChargerFactory.CreateSingleSocket(realEnergyDelivered: 1234d);
 
-        var snapshot = DashboardSnapshot.FromCharger(charger, NoOutputs, Timestamp);
+        var snapshot = DashboardSnapshot.FromCharger(charger, Timestamp);
 
         Assert.Equal(1.234d, Assert.Single(snapshot.Sockets).RealEnergyDeliveredKwh);
     }
@@ -192,7 +135,7 @@ public class ChargerDashboardSnapshotTests
     {
         var charger = ChargerFactory.CreateSingleSocketWithUnknownReadings();
 
-        var snapshot = DashboardSnapshot.FromCharger(charger, NoOutputs, Timestamp);
+        var snapshot = DashboardSnapshot.FromCharger(charger, Timestamp);
 
         Assert.Null(snapshot.StationActiveMaxCurrentA);
         Assert.Null(snapshot.TemperatureC);
@@ -215,7 +158,7 @@ public class ChargerDashboardSnapshotTests
     public void FromCharger_SerializesUnknownValuesAsJsonNull()
     {
         var charger = ChargerFactory.CreateSingleSocketWithUnknownReadings();
-        var snapshot = DashboardSnapshot.FromCharger(charger, NoOutputs, Timestamp);
+        var snapshot = DashboardSnapshot.FromCharger(charger, Timestamp);
 
         var json = System.Text.Json.JsonSerializer.Serialize(
             snapshot, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
@@ -236,7 +179,7 @@ public class ChargerDashboardSnapshotTests
             totalSockets: 0,
             sockets: []);
 
-        var snapshot = DashboardSnapshot.FromCharger(charger, NoOutputs, Timestamp);
+        var snapshot = DashboardSnapshot.FromCharger(charger, Timestamp);
 
         Assert.Empty(snapshot.Sockets);
     }

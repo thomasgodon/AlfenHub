@@ -61,6 +61,8 @@ internal sealed class KnxBuildingBus : IChargerOutput, IAsyncDisposable
 
     public string Name => "KNX";
 
+    public bool IsSwitchedOn => _options.Enabled;
+
     public bool IsEnabled => _options.Enabled;
 
     public bool IsConnected => _bus?.ConnectionState == BusConnectionState.Connected;

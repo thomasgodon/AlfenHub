@@ -18,8 +18,15 @@ public interface IChargerOutput
     string Name { get; }
 
     /// <summary>
+    /// Whether the output is switched on in the configuration. That alone does not make it run
+    /// (see <see cref="IsEnabled"/>); it is what puts the output on the dashboard.
+    /// </summary>
+    bool IsSwitchedOn { get; }
+
+    /// <summary>
     /// Whether the output runs: switched on in the configuration, and given what it cannot do
-    /// without (MQTT: a broker host).
+    /// without (MQTT: a broker host). Only an output that runs is handed readings. Switched on
+    /// but not running is what the dashboard calls "not configured".
     /// </summary>
     bool IsEnabled { get; }
 

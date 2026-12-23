@@ -19,6 +19,7 @@ public sealed class ChargerPollingService
     private readonly IMaxCurrentLimit _maxCurrentLimit;
     private readonly ISetpointTakeover _setpointTakeover;
     private readonly IDomainEventDispatcher _domainEventDispatcher;
+    private readonly IChargerConnectionStatus _connectionStatus;
     private readonly ChargerPollingOptions _options;
     private readonly ILogger<ChargerPollingService> _logger;
 
@@ -28,6 +29,7 @@ public sealed class ChargerPollingService
         IMaxCurrentLimit maxCurrentLimit,
         ISetpointTakeover setpointTakeover,
         IDomainEventDispatcher domainEventDispatcher,
+        IChargerConnectionStatus connectionStatus,
         IOptions<ChargerPollingOptions> options,
         ILogger<ChargerPollingService> logger)
     {
@@ -36,6 +38,7 @@ public sealed class ChargerPollingService
         _maxCurrentLimit = maxCurrentLimit;
         _setpointTakeover = setpointTakeover;
         _domainEventDispatcher = domainEventDispatcher;
+        _connectionStatus = connectionStatus;
         _options = options.Value;
         _logger = logger;
     }
@@ -48,6 +51,9 @@ public sealed class ChargerPollingService
             {
                 await Task.Delay(_options.PollInterval, cancellationToken);
 
+                // Whether this cycle got a reading: what the dashboard shows as "Modbus connected".
+                var answered = false;
+
                 try
                 {
                     // Re-assert pending setpoints first (mirrors the previous write-before-read order).
@@ -57,6 +63,9 @@ public sealed class ChargerPollingService
                     }
 
                     var charger = await _gateway.GetAsync(cancellationToken);
+
+                    answered = true;
+                    _connectionStatus.Report(answered: true);
 
                     // Before the reading goes to the outputs, so they see the limit with the first one.
                     _maxCurrentLimit.Observe(charger);
@@ -73,6 +82,12 @@ public sealed class ChargerPollingService
                 }
                 catch (Exception e)
                 {
+                    // A failure after the reading (a handler that throws) says nothing about the charger.
+                    if (!answered)
+                    {
+                        _connectionStatus.Report(answered: false);
+                    }
+
                     _logger.LogError(e, "{Message}", e.Message);
                 }
             }

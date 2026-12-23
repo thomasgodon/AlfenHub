@@ -1,4 +1,3 @@
-using AlfenHub.Application.Abstractions;
 using AlfenHub.Application.Charging.Notifications;
 using AlfenHub.Application.Dashboard.Options;
 using MediatR;
@@ -19,16 +18,13 @@ internal sealed class ChargerStateRefreshedDashboardHandler
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     private readonly IChargerSnapshotBroadcaster _broadcaster;
-    private readonly IEnumerable<IChargerOutput> _outputs;
     private readonly DashboardOptions _dashboardOptions;
 
     public ChargerStateRefreshedDashboardHandler(
         IChargerSnapshotBroadcaster broadcaster,
-        IEnumerable<IChargerOutput> outputs,
         IOptions<DashboardOptions> dashboardOptions)
     {
         _broadcaster = broadcaster;
-        _outputs = outputs;
         _dashboardOptions = dashboardOptions.Value;
     }
 
@@ -37,8 +33,7 @@ internal sealed class ChargerStateRefreshedDashboardHandler
         if (_dashboardOptions.Enabled is false)
             return Task.CompletedTask;
 
-        var outputs = OutputStatusDto.ForEnabled(_outputs);
-        var snapshot = DashboardSnapshot.FromCharger(notification.Charger, outputs, DateTimeOffset.UtcNow);
+        var snapshot = DashboardSnapshot.FromCharger(notification.Charger, DateTimeOffset.UtcNow);
         _broadcaster.Publish(JsonSerializer.Serialize(snapshot, JsonOptions));
 
         return Task.CompletedTask;

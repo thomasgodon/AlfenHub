@@ -17,6 +17,7 @@ public class KnxBuildingBusTests
         await using var bus = new KnxBuildingBus(NullLogger<KnxBuildingBus>.Instance, new FakeSender(), options);
 
         Assert.Equal("KNX", bus.Name);
+        Assert.False(bus.IsSwitchedOn);
         Assert.False(bus.IsEnabled);
         Assert.False(bus.IsConnected);
     }

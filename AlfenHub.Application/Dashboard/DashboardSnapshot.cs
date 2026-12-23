@@ -1,4 +1,3 @@
-using AlfenHub.Application.Abstractions;
 using AlfenHub.Domain.Charging;
 
 namespace AlfenHub.Application.Dashboard;
@@ -42,19 +41,14 @@ public record DashboardSnapshot
     public required double UptimeSeconds { get; init; }
     public required int TimeZoneOffsetMinutes { get; init; }
 
-    /// <summary>
-    /// The status of every enabled output (KNX, MQTT, …), shown as one pill each: connecting or
-    /// connected. An output that is not enabled is not in the list, so the page does not show it.
-    /// It travels with the snapshot, so while the charger is unreachable (no snapshot) the page
-    /// keeps the last status.
-    /// </summary>
-    public required IReadOnlyList<OutputStatusDto> Outputs { get; init; }
-
     public required IReadOnlyList<SocketDto> Sockets { get; init; }
 
-    /// <summary>Projects a charger aggregate into a dashboard snapshot. Pure/synchronous so it is unit-testable.</summary>
-    public static DashboardSnapshot FromCharger(
-        Charger charger, IReadOnlyList<OutputStatusDto> outputs, DateTimeOffset timestamp) => new()
+    /// <summary>
+    /// Projects a charger aggregate into a dashboard snapshot. Pure/synchronous so it is unit-testable.
+    /// What the hub is connected to (the charger, the outputs) is not part of a reading: see
+    /// <see cref="DashboardStatus"/>.
+    /// </summary>
+    public static DashboardSnapshot FromCharger(Charger charger, DateTimeOffset timestamp) => new()
     {
         Timestamp = timestamp,
         HubVersion = AlfenHub.Application.HubVersion.Current,
@@ -71,23 +65,8 @@ public record DashboardSnapshot
         StationTime = charger.StationTime == default ? null : charger.StationTime,
         UptimeSeconds = charger.Uptime.TotalSeconds,
         TimeZoneOffsetMinutes = (int)charger.TimeZoneOffset.TotalMinutes,
-        Outputs = outputs,
         Sockets = charger.Sockets.Select(SocketDto.FromSocket).ToList()
     };
-}
-
-/// <summary>One enabled output as the dashboard shows it: its name and whether it is connected.</summary>
-public record OutputStatusDto(string Name, bool Connected)
-{
-    /// <summary>
-    /// The outputs the dashboard shows, in registration order: only the enabled ones. An output
-    /// that is not enabled (KNX switched off, MQTT without a broker host) is left out.
-    /// </summary>
-    public static IReadOnlyList<OutputStatusDto> ForEnabled(IEnumerable<IChargerOutput> outputs)
-        => outputs
-            .Where(output => output.IsEnabled)
-            .Select(output => new OutputStatusDto(output.Name, output.IsConnected))
-            .ToList();
 }
 
 /// <summary>

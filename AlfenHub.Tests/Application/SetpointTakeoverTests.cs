@@ -162,6 +162,7 @@ public class SetpointTakeoverTests
             limit,
             new SetpointTakeover(_buffer, limit, new ListLogger<SetpointTakeover>(_log)),
             new NoDispatcher(),
+            new ChargerConnectionStatus(),
             Options.Create(new ChargerPollingOptions { PollInterval = TimeSpan.FromMilliseconds(1) }),
             new ListLogger<ChargerPollingService>(_log));
 
@@ -189,6 +190,7 @@ public class SetpointTakeoverTests
             limit,
             new SetpointTakeover(_buffer, limit, new ListLogger<SetpointTakeover>(_log)),
             new NoDispatcher(),
+            new ChargerConnectionStatus(),
             Options.Create(new ChargerPollingOptions { PollInterval = TimeSpan.FromMilliseconds(1) }),
             new ListLogger<ChargerPollingService>(_log));
 

@@ -1,3 +1,5 @@
+using AlfenHub.Application.Abstractions;
+using AlfenHub.Application.Charging;
 using AlfenHub.Application.Dashboard;
 using System.Text;
 
@@ -6,8 +8,9 @@ namespace AlfenHub.Dashboard;
 public static class DashboardEndpoints
 {
     /// <summary>
-    /// Serves the single-page dashboard (wwwroot/index.html) and a Server-Sent Events stream that
-    /// pushes the latest <see cref="DashboardSnapshot"/> JSON to connected browsers on every refresh.
+    /// Serves the single-page dashboard (wwwroot/index.html), a Server-Sent Events stream that
+    /// pushes the latest <see cref="DashboardSnapshot"/> JSON to connected browsers on every refresh,
+    /// and <c>GET /api/status</c>: the <see cref="DashboardStatus"/> (what the hub is connected to).
     /// </summary>
     public static WebApplication MapDashboard(this WebApplication app)
     {
@@ -43,6 +46,15 @@ public static class DashboardEndpoints
                     // Client disconnected — normal SSE teardown.
                 }
             }
+        });
+
+        // What the hub is connected to right now: the charger and every output that is switched on.
+        // Apart from the readings on purpose: while the charger gives no reading, /events is silent,
+        // and that is exactly when the page must be able to say so. The page asks every few seconds.
+        app.MapGet("/api/status", (HttpContext context, IChargerConnectionStatus source, IEnumerable<IChargerOutput> outputs) =>
+        {
+            context.Response.Headers.CacheControl = "no-store";
+            return Results.Text(DashboardStatus.From(source, outputs).ToJson(), "application/json", Encoding.UTF8);
         });
 
         return app;

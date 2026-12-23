@@ -49,11 +49,17 @@ public class MqttOutputTests
         var enabled = new MqttHarness();
 
         Assert.Equal("MQTT", enabled.Output.Name);
+        Assert.True(enabled.Output.IsSwitchedOn);
         Assert.True(enabled.Output.IsEnabled);
         Assert.False(enabled.Output.IsConnected);
+
+        // Switched off: not on the dashboard at all.
+        Assert.False(disabled.Output.IsSwitchedOn);
         Assert.False(disabled.Output.IsEnabled);
 
-        // On by default, but with nothing to connect to: not shown at all, rather than "connecting…".
+        // On by default, but with nothing to connect to: it does not run, and the dashboard shows
+        // it as "not configured" rather than "connecting…".
+        Assert.True(withoutHost.Output.IsSwitchedOn);
         Assert.False(withoutHost.Output.IsEnabled);
     }
 }

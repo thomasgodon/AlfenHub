@@ -84,16 +84,29 @@ docker run -d --name alfenhub -p 8080:8080 \
 ```
 
 > Without `MqttOptions__Host` the hub logs one warning at start-up and runs without MQTT
-> (the dashboard does not show the output). Set `MqttOptions__Enabled=false` to silence it.
+> (the dashboard shows the output greyed, as *not configured*). Set `MqttOptions__Enabled=false`
+> to silence it and to take the output off the dashboard.
 >
 > For KNX add `-e KnxOptions__Enabled=true -e KnxOptions__Host=knx.example.lan`. The KNX
 > group-address mappings come from the baked `appsettings.json`; override individual keys
 > with `KnxOptions__...` env vars as needed.
 
-The dashboard shows the hub's own version next to its name, and one pill per enabled output:
-connecting or connected. An output that is not enabled (KNX switched off, MQTT without a
-broker host) is not shown. (The pills are refreshed with every reading, so while the charger
-is unreachable they keep their last value.)
+The dashboard shows the hub's own version next to its name, and in its header what the hub is
+connected to:
+
+- **Modbus**, the charger: *connected* when the last poll was answered, otherwise greyed, *not
+  connected*.
+- **One pill per output that is switched on** (KNX, MQTT): *connected*, or greyed with
+  *connecting…*, or greyed with *not configured* (MQTT switched on without a broker host). An
+  output that is switched off is not shown at all.
+
+The page asks the hub for this every 3 s (`GET /api/status`), apart from the readings, so the
+pills stay true while the charger is unreachable; when the hub itself does not answer they
+say *unknown*. The answer holds names and yes/no values only, no host name and no credential:
+
+```json
+{"source":{"name":"Modbus","connected":true},"outputs":[{"name":"MQTT","configured":true,"connected":true}]}
+```
 
 ### docker compose
 

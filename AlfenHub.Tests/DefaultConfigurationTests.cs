@@ -82,6 +82,9 @@ public class DefaultConfigurationTests
         Assert.Equal(["KNX", "MQTT"], outputs.Select(output => output.Name));
         Assert.All(outputs, output => Assert.False(output.IsEnabled));
         Assert.All(outputs, output => Assert.False(output.IsConnected));
+
+        // Switched on is another matter: MQTT is, which is what puts it on the dashboard.
+        Assert.Equal([false, true], outputs.Select(output => output.IsSwitchedOn));
     }
 
     [Theory]
@@ -128,23 +131,74 @@ public class DefaultConfigurationTests
 
         var latest = hub.GetRequiredService<IChargerSnapshotBroadcaster>().Latest;
         Assert.NotNull(latest);
-        // No output runs, so the dashboard shows none.
-        Assert.Contains("\"outputs\":[]", latest);
+        // A reading says nothing about the outputs: that is the status.
+        Assert.DoesNotContain("\"outputs\"", latest);
+    }
+
+    /// <summary>What <c>GET /api/status</c> answers, from the hub's real wiring.</summary>
+    private static string Status(ServiceProvider hub)
+        => DashboardStatus.From(
+            hub.GetRequiredService<IChargerConnectionStatus>(), hub.GetServices<IChargerOutput>()).ToJson();
+
+    [Theory]
+    [MemberData(nameof(Configurations))]
+    public async Task TheDashboard_ShowsMqttAsNotConfigured_UntilItHasABrokerHost(string configuration)
+    {
+        await using var hub = BuildHub(Configuration(configuration));
+
+        // Nothing polled yet; MQTT is switched on without a broker; KNX is off and not shown.
+        Assert.Equal(
+            "{\"source\":{\"name\":\"Modbus\",\"connected\":false}," +
+            "\"outputs\":[{\"name\":\"MQTT\",\"configured\":false,\"connected\":false}]}",
+            Status(hub));
     }
 
     [Fact]
-    public async Task TheDashboard_ShowsOnlyTheOutputThatIsEnabled()
+    public async Task TheDashboard_ShowsOnlyTheOutputsThatAreSwitchedOn()
     {
         await using var hub = BuildHub(InMemory(("MqttOptions:Host", "mqtt.example.com")));
 
-        var charger = ChargerFactory.CreateSingleSocket();
-        hub.GetRequiredService<IMaxCurrentLimit>().Observe(charger);
-        await hub.GetRequiredService<IPublisher>().Publish(new ChargerStateRefreshedNotification(charger));
-
         // MQTT has its broker host (not connected: nothing runs the publisher here); KNX is off.
-        Assert.Contains(
-            "\"outputs\":[{\"name\":\"MQTT\",\"connected\":false}]",
-            hub.GetRequiredService<IChargerSnapshotBroadcaster>().Latest);
+        Assert.Equal(
+            "{\"source\":{\"name\":\"Modbus\",\"connected\":false}," +
+            "\"outputs\":[{\"name\":\"MQTT\",\"configured\":true,\"connected\":false}]}",
+            Status(hub));
+    }
+
+    [Fact]
+    public async Task TheDashboard_ShowsNoOutput_WhenEveryOutputIsSwitchedOff()
+    {
+        await using var hub = BuildHub(InMemory(
+            ("MqttOptions:Enabled", "false"),
+            ("MqttOptions:Host", "mqtt.example.com")));
+
+        Assert.Equal("{\"source\":{\"name\":\"Modbus\",\"connected\":false},\"outputs\":[]}", Status(hub));
+    }
+
+    [Fact]
+    public async Task TheDashboard_ShowsKnxBeforeMqtt_WhenBothAreSwitchedOn()
+    {
+        await using var hub = BuildHub(InMemory(
+            ("KnxOptions:Enabled", "true"),
+            ("KnxOptions:Host", "knx.example.lan"),
+            ("MqttOptions:Host", "mqtt.example.com")));
+
+        Assert.Equal(
+            "{\"source\":{\"name\":\"Modbus\",\"connected\":false}," +
+            "\"outputs\":[{\"name\":\"KNX\",\"configured\":true,\"connected\":false}," +
+            "{\"name\":\"MQTT\",\"configured\":true,\"connected\":false}]}",
+            Status(hub));
+    }
+
+    [Fact]
+    public async Task TheStatus_FollowsThePollingLoopsReport()
+    {
+        await using var hub = BuildHub(InMemory());
+
+        // What the polling loop does after a poll that was answered.
+        hub.GetRequiredService<IChargerConnectionStatus>().Report(answered: true);
+
+        Assert.StartsWith("{\"source\":{\"name\":\"Modbus\",\"connected\":true}", Status(hub));
     }
 
     [Theory]
@@ -187,6 +241,7 @@ public class DefaultConfigurationTests
 
         var knx = hub.GetServices<IChargerOutput>().Single(output => output.Name == "KNX");
 
+        Assert.True(knx.IsSwitchedOn);
         Assert.True(knx.IsEnabled);
         Assert.False(knx.IsConnected);
     }

@@ -1105,7 +1105,8 @@ charger's validity time finds nothing to take over.
 `MqttOptions.Enabled` defaults to `true` in AlfenHub (5.2 says `false`); KNX stays off until
 it is switched on. Without a `Host` the hub logs one warning - not an error - that names
 `MqttOptions__Host` and `MqttOptions__Enabled=false`, runs without MQTT, and does not show the
-output on the dashboard (see 13f).
+output on the dashboard (see 13f). (Since 13g the dashboard shows it, greyed, as "not
+configured".)
 
 ### 13c. Every value the hub reads is offered
 
@@ -1142,3 +1143,32 @@ Replaces the three-state pill of story 7. An output that is not enabled (KNX swi
 switched off or without a `Host`) is left out of the dashboard snapshot and gets no pill. An
 enabled output has two states: connecting or connected. The snapshot's `outputs` entries are
 `name` and `connected`; `enabled` is gone.
+
+(Replaced by 13g.)
+
+### 13g. The dashboard shows what the hub is connected to (2026-12-23)
+
+Replaces 13f, the last clause of 13b and the "known limit" of story 7.
+
+- **Switched on is what puts an output on the dashboard.** An output that is switched off (KNX
+  by default, MQTT with `Enabled=false`) gets no pill. An output that is switched on gets one,
+  also when it cannot run: MQTT without a `Host` is shown as "not configured", where 13f left
+  it out. `IChargerOutput.IsSwitchedOn` is the configuration switch; `IsEnabled` still means
+  "runs" and still decides which outputs get readings.
+- **Grey means not connected.** Connected: a normal pill with a green dot. Anything else: the
+  whole pill greyed with a grey dot and a word: "connecting…", "not configured". No amber and
+  no red on a pill.
+- **The charger has a pill too:** "Modbus", first in the row, "connected" when the most recent
+  poll was answered with a reading and greyed "not connected" when it was not (and from
+  start-up until the first reading). It is the polling loop's own result
+  (`IChargerConnectionStatus`), not the Modbus library's connected flag.
+- **The status no longer travels with the readings.** `outputs` is gone from the dashboard
+  snapshot. The page asks `GET /api/status` at load and every 3 s:
+  `{"source":{"name":"Modbus","connected":true},"outputs":[{"name":"MQTT","configured":true,"connected":true}]}`
+  (switched-on outputs only, in registration order; names and yes/no values, no host, no
+  credential). So the pills stay true while the charger is unreachable, which a status inside
+  the reading could not do. When the hub itself does not answer, the pills say "unknown".
+
+Unchanged: KNX connects when it has a value to send, so a switched-on KNX output says
+"connecting…" until the first reading; KNX has no "not configured" state (a KNX output without
+a `Host` is "connecting…").

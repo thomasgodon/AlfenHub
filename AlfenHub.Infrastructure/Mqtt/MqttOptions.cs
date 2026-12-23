@@ -19,7 +19,8 @@ internal sealed class MqttOptions
 
     /// <summary>
     /// Whether the MQTT output really runs: switched on and given a broker. This is what the rest of
-    /// the hub (the fan-out of readings, the dashboard pill) sees as "enabled".
+    /// the hub (the fan-out of readings) sees as "enabled". Switched on without a broker, the
+    /// dashboard shows the output as "not configured".
     /// </summary>
     public bool IsActive => Enabled && !string.IsNullOrWhiteSpace(Host);
 

@@ -11,7 +11,7 @@ public static class ServiceCollectionExtensions
     /// <summary>
     /// Registers the application layer: MediatR (commands, queries, notifications discovered in this
     /// assembly), the domain-event dispatcher, the charger control buffer, the max-current limit, the
-    /// polling service and the dashboard snapshot broadcaster. (<c>DashboardOptions</c>,
+    /// polling service with its connection status and the dashboard snapshot broadcaster. (<c>DashboardOptions</c>,
     /// <c>ChargerPollingOptions</c> and <c>ChargerControlOptions</c> are bound by the host in Program.cs.)
     /// </summary>
     public static IServiceCollection AddApplication(this IServiceCollection serviceCollection)
@@ -23,6 +23,7 @@ public static class ServiceCollectionExtensions
         serviceCollection.AddSingleton<IMaxCurrentLimit, MaxCurrentLimit>();
         serviceCollection.AddSingleton<ISetpointTakeover, SetpointTakeover>();
         serviceCollection.AddSingleton<IDomainEventDispatcher, MediatRDomainEventDispatcher>();
+        serviceCollection.AddSingleton<IChargerConnectionStatus, ChargerConnectionStatus>();
         serviceCollection.AddSingleton<ChargerPollingService>();
         serviceCollection.AddSingleton<IChargerSnapshotBroadcaster, ChargerSnapshotBroadcaster>();
 
