@@ -13,8 +13,9 @@ namespace AlfenHub.Infrastructure.Mqtt;
 /// <see cref="MqttOutput"/>; this service picks the newest one up when it is woken.
 /// </para>
 /// <para>
-/// Disabled: does nothing at all. Enabled without a host, or with a CA file that cannot be read:
-/// one error in the log, then nothing - the rest of the hub runs.
+/// Disabled: does nothing at all. Enabled (the default) without a host: one warning in the log,
+/// then nothing. With a CA file that cannot be read: one error, then nothing. The rest of the hub
+/// runs in every case.
 /// </para>
 /// </summary>
 internal sealed class MqttPublisherService : BackgroundService
@@ -138,9 +139,12 @@ internal sealed class MqttPublisherService : BackgroundService
 
     private bool IsConfigurationUsable()
     {
+        // MQTT is on by default, so this is what a hub without any MQTT settings sees: not an error.
         if (string.IsNullOrWhiteSpace(_options.Host))
         {
-            _logger.LogError("MQTT is enabled but MqttOptions__Host is empty. The hub runs without MQTT.");
+            _logger.LogWarning(
+                "MQTT is on, but MqttOptions__Host is empty: the hub runs without MQTT. " +
+                "Set MqttOptions__Host to your broker, or MqttOptions__Enabled=false if you do not use MQTT.");
             return false;
         }
 

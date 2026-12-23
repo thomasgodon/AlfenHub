@@ -31,8 +31,9 @@ services:
       # own maximum current. Only needed to go below that.
       # AlfenModbusOptions__MaxCurrent: "16"
 
-      # --- MQTT with Home Assistant discovery (set Enabled=true; see the README) ---
-      MqttOptions__Enabled: "false"
+      # --- MQTT with Home Assistant discovery: the default output (see the README) ---
+      # On by default; it only needs the host of your broker. Not using MQTT: set Enabled to "false".
+      MqttOptions__Enabled: "true"
       MqttOptions__Host: "mqtt.example.com"
       # MqttOptions__Port: "8883"            # default: 1883, or 8883 with TLS
       MqttOptions__UseTls: "true"            # without TLS the password crosses the network as plain text
@@ -44,7 +45,7 @@ services:
       # Only for a broker whose certificate comes from a private CA (and mount the file below):
       # MqttOptions__CaCertificatePath: "/certs/ca.crt"
 
-      # --- KNX (set Enabled=true to bridge to the bus) ---
+      # --- KNX: optional, off by default (set Enabled to "true" to bridge to the bus) ---
       KnxOptions__Enabled: "false"
       KnxOptions__Host: "knx.example.lan"
       KnxOptions__Port: "3671"

@@ -17,10 +17,10 @@ using Xunit;
 namespace AlfenHub.Tests;
 
 /// <summary>
-/// The hub as the host wires it, with the configuration a new user starts from. Every output is
-/// optional and off by default, so with the committed <c>appsettings.json</c> - or with no
-/// configuration at all - a reading must still reach every handler: one output that cannot even be
-/// built would stop them all.
+/// The hub as the host wires it, with the configuration a new user starts from. MQTT is the
+/// default output (on, waiting for a broker host); every other output is off. With the committed
+/// <c>appsettings.json</c> - or with no configuration at all - a reading must still reach every
+/// handler: one output that cannot even be built would stop them all.
 /// </summary>
 public class DefaultConfigurationTests
 {
@@ -72,12 +72,13 @@ public class DefaultConfigurationTests
 
     [Theory]
     [MemberData(nameof(Configurations))]
-    public async Task EveryOutputCanBeBuilt_AndIsOffByDefault(string configuration)
+    public async Task EveryOutputCanBeBuilt_AndNoneRunsWithoutItsHost(string configuration)
     {
         await using var hub = BuildHub(Configuration(configuration));
 
         var outputs = hub.GetServices<IChargerOutput>().ToList();
 
+        // KNX is off. MQTT is switched on by default, but has no broker yet: it does not run either.
         Assert.Equal(["KNX", "MQTT"], outputs.Select(output => output.Name));
         Assert.All(outputs, output => Assert.False(output.IsEnabled));
         Assert.All(outputs, output => Assert.False(output.IsConnected));
@@ -85,7 +86,38 @@ public class DefaultConfigurationTests
 
     [Theory]
     [MemberData(nameof(Configurations))]
-    public async Task AReading_ReachesTheDashboard_WithEveryOutputDisabled(string configuration)
+    public async Task MqttIsTheDefaultOutput_OnByDefault_KnxIsOff(string configuration)
+    {
+        await using var hub = BuildHub(Configuration(configuration));
+
+        Assert.True(hub.GetRequiredService<Microsoft.Extensions.Options.IOptions<MqttOptions>>().Value.Enabled);
+        Assert.False(hub.GetServices<IChargerOutput>().Single(output => output.Name == "KNX").IsEnabled);
+    }
+
+    [Fact]
+    public async Task AHost_IsAllTheMqttOutputNeeds()
+    {
+        await using var hub = BuildHub(InMemory(("MqttOptions:Host", "mqtt.example.com")));
+
+        var outputs = hub.GetServices<IChargerOutput>().ToList();
+
+        Assert.True(outputs.Single(output => output.Name == "MQTT").IsEnabled);
+        Assert.False(outputs.Single(output => output.Name == "KNX").IsEnabled);
+    }
+
+    [Fact]
+    public async Task MqttCanBeSwitchedOff()
+    {
+        await using var hub = BuildHub(InMemory(
+            ("MqttOptions:Enabled", "false"),
+            ("MqttOptions:Host", "mqtt.example.com")));
+
+        Assert.False(hub.GetServices<IChargerOutput>().Single(output => output.Name == "MQTT").IsEnabled);
+    }
+
+    [Theory]
+    [MemberData(nameof(Configurations))]
+    public async Task AReading_ReachesTheDashboard_WithNoOutputRunning(string configuration)
     {
         await using var hub = BuildHub(Configuration(configuration));
 

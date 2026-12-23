@@ -30,8 +30,9 @@ public static class ServiceCollectionExtensions
 
     /// <summary>
     /// The MQTT output: the port implementation the polling loop hands snapshots to, and the
-    /// background service that does all the network work. Registered always; it does nothing unless
-    /// <c>MqttOptions.Enabled</c> is true, and the section may be absent.
+    /// background service that does all the network work. Registered always. MQTT is on by default
+    /// (<c>MqttOptions.Enabled</c>), but does nothing until <c>MqttOptions.Host</c> is set; the
+    /// section may be absent.
     /// </summary>
     private static void AddMqttOutput(this IServiceCollection serviceCollection, IConfiguration configuration)
     {

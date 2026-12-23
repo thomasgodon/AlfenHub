@@ -18,7 +18,8 @@ internal sealed class MqttHarness
     /// <param name="maxCurrent">The option <c>AlfenModbusOptions:MaxCurrent</c>; null: not set.</param>
     public MqttHarness(Action<MqttOptions>? configure = null, double? maxCurrent = null)
     {
-        Options = new MqttOptions { Enabled = true, Host = "broker.example.lan" };
+        // Only the host: MQTT is on by default.
+        Options = new MqttOptions { Host = "broker.example.lan" };
         configure?.Invoke(Options);
         Limit = new MaxCurrentLimit(
             Microsoft.Extensions.Options.Options.Create(new ChargerControlOptions { MaxCurrent = maxCurrent }),

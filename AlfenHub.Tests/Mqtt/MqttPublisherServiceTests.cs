@@ -30,17 +30,37 @@ public class MqttPublisherServiceTests
     [InlineData(null)]
     [InlineData("")]
     [InlineData("  ")]
-    public async Task EnabledWithoutHost_LogsExactlyOneErrorAndNeverConnects(string? host)
+    public async Task EnabledWithoutHost_LogsExactlyOneWarningAndNeverConnects(string? host)
     {
         var harness = new MqttHarness(options => options.Host = host);
 
         await harness.Service.StartAsync(CancellationToken.None);
         await harness.Service.ExecuteTask!;
 
+        // MQTT is on by default, so this is a hub without MQTT settings: a hint, not an error.
         Assert.Empty(harness.Connection.Connects);
         var entry = Assert.Single(harness.Log.Entries);
-        Assert.Equal(LogLevel.Error, entry.Level);
+        Assert.Equal(LogLevel.Warning, entry.Level);
         Assert.Contains("MqttOptions__Host", entry.Message);
+        Assert.Contains("MqttOptions__Enabled=false", entry.Message);
+        Assert.False(harness.Output.IsEnabled);
+    }
+
+    [Fact]
+    public async Task WithTheDefaultOptions_AndOnlyAHost_Connects()
+    {
+        var harness = new MqttHarness();
+        var defaults = new MqttOptions { Host = harness.Options.Host };
+
+        // The harness sets nothing but what a user must set: the switch is on by default.
+        Assert.Equal(defaults.Enabled, harness.Options.Enabled);
+        Assert.True(defaults.IsActive);
+
+        await harness.Service.StartAsync(CancellationToken.None);
+        await harness.RunUntilAsync(() => IsOnline(harness), "the hub says online");
+        await harness.Service.StopAsync(CancellationToken.None);
+
+        Assert.Single(harness.Connection.Connects);
     }
 
     [Fact]

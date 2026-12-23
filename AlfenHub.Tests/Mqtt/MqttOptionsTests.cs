@@ -6,12 +6,14 @@ namespace AlfenHub.Tests.Mqtt;
 public class MqttOptionsTests
 {
     [Fact]
-    public void Defaults_MatchTheSharedContract()
+    public void Defaults_MatchTheSharedContract_ExceptThatMqttIsOn()
     {
         var options = new MqttOptions();
 
-        Assert.False(options.Enabled);
+        // MQTT is the hub's default output: on, and waiting for a host.
+        Assert.True(options.Enabled);
         Assert.Null(options.Host);
+        Assert.False(options.IsActive);
         Assert.False(options.UseTls);
         Assert.False(options.AllowUntrustedCertificates);
         Assert.Equal("alfenhub", options.TopicPrefix);
@@ -19,6 +21,18 @@ public class MqttOptionsTests
         Assert.Equal("homeassistant", options.DiscoveryPrefix);
         Assert.Equal(TimeSpan.FromSeconds(1), options.MinPublishInterval);
         Assert.Equal(TimeSpan.FromMinutes(1), options.HeartbeatInterval);
+    }
+
+    [Theory]
+    [InlineData(true, "mqtt.example.com", true)]
+    [InlineData(true, null, false)]
+    [InlineData(true, "", false)]
+    [InlineData(true, "  ", false)]
+    [InlineData(false, "mqtt.example.com", false)]
+    [InlineData(false, null, false)]
+    public void IsActive_NeedsTheSwitchAndAHost(bool enabled, string? host, bool expected)
+    {
+        Assert.Equal(expected, new MqttOptions { Enabled = enabled, Host = host }.IsActive);
     }
 
     [Fact]

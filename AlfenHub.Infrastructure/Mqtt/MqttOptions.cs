@@ -2,16 +2,26 @@ namespace AlfenHub.Infrastructure.Mqtt;
 
 /// <summary>
 /// Options for the MQTT output. Bound from the <c>MqttOptions</c> configuration section, which may
-/// be absent: every member has a default and the output is off by default. The keys are the same in
-/// the author's other hubs (the shared MQTT contract, see <c>docs/epics/</c>).
+/// be absent: every member has a default. MQTT is the hub's default output, so it is ON by default
+/// (unlike the shared MQTT contract in <c>docs/epics/</c>, whose keys it otherwise follows); all it
+/// needs is a <see cref="Host"/>.
 /// </summary>
 internal sealed class MqttOptions
 {
-    /// <summary>Switch for the whole MQTT output.</summary>
-    public bool Enabled { get; set; }
+    /// <summary>Switch for the whole MQTT output. On by default.</summary>
+    public bool Enabled { get; set; } = true;
 
-    /// <summary>Broker host. Required when enabled; without it the hub logs one error and runs without MQTT.</summary>
+    /// <summary>
+    /// Broker host. Without it there is nothing to connect to: the hub logs one warning and runs
+    /// without MQTT (see <see cref="IsActive"/>).
+    /// </summary>
     public string? Host { get; set; }
+
+    /// <summary>
+    /// Whether the MQTT output really runs: switched on and given a broker. This is what the rest of
+    /// the hub (the fan-out of readings, the dashboard pill) sees as "enabled".
+    /// </summary>
+    public bool IsActive => Enabled && !string.IsNullOrWhiteSpace(Host);
 
     /// <summary>Broker port. Not set (or 0): 1883, or 8883 when <see cref="UseTls"/> is on.</summary>
     public int? Port { get; set; }
