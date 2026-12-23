@@ -99,6 +99,8 @@ internal static class MqttEntityCatalog
 
     public const string Mode3StateSuffix = "mode3_state";
 
+    public const string MeterTypeSuffix = "meter_type";
+
     private const string Measurement = "measurement";
     private const string TotalIncreasing = "total_increasing";
     private const string Total = "total";
@@ -266,6 +268,166 @@ internal static class MqttEntityCatalog
             SocketValue = socket => (long)socket.Status.ChargePhases
         },
 
+        // The rest of the meter (registers 306-425): everything the charger offers, for whoever
+        // wants it. A value the meter does not report is null.
+        new()
+        {
+            KeySuffix = "voltage_l1_l2", Name = "Voltage L1-L2",
+            Unit = "V", DeviceClass = "voltage", StateClass = Measurement,
+            SocketValue = socket => Whole(socket.EnergyMeasurements.VoltageL1L2?.Volts)
+        },
+        new()
+        {
+            KeySuffix = "voltage_l2_l3", Name = "Voltage L2-L3",
+            Unit = "V", DeviceClass = "voltage", StateClass = Measurement,
+            SocketValue = socket => Whole(socket.EnergyMeasurements.VoltageL2L3?.Volts)
+        },
+        new()
+        {
+            KeySuffix = "voltage_l3_l1", Name = "Voltage L3-L1",
+            Unit = "V", DeviceClass = "voltage", StateClass = Measurement,
+            SocketValue = socket => Whole(socket.EnergyMeasurements.VoltageL3L1?.Volts)
+        },
+        new()
+        {
+            KeySuffix = "current_n", Name = "Current N",
+            Unit = "A", DeviceClass = "current", StateClass = Measurement,
+            SocketValue = socket => Rounded(socket.EnergyMeasurements.CurrentN?.Amperes, 1)
+        },
+        new()
+        {
+            KeySuffix = "power_factor_l1", Name = "Power factor L1",
+            DeviceClass = "power_factor", StateClass = Measurement,
+            SocketValue = socket => Rounded(socket.EnergyMeasurements.PowerFactorL1?.Value, 2)
+        },
+        new()
+        {
+            KeySuffix = "power_factor_l2", Name = "Power factor L2",
+            DeviceClass = "power_factor", StateClass = Measurement,
+            SocketValue = socket => Rounded(socket.EnergyMeasurements.PowerFactorL2?.Value, 2)
+        },
+        new()
+        {
+            KeySuffix = "power_factor_l3", Name = "Power factor L3",
+            DeviceClass = "power_factor", StateClass = Measurement,
+            SocketValue = socket => Rounded(socket.EnergyMeasurements.PowerFactorL3?.Value, 2)
+        },
+        new()
+        {
+            KeySuffix = "apparent_power_l1", Name = "Apparent power L1",
+            Unit = "VA", DeviceClass = "apparent_power", StateClass = Measurement,
+            SocketValue = socket => Whole(socket.EnergyMeasurements.ApparentPowerL1?.Watts)
+        },
+        new()
+        {
+            KeySuffix = "apparent_power_l2", Name = "Apparent power L2",
+            Unit = "VA", DeviceClass = "apparent_power", StateClass = Measurement,
+            SocketValue = socket => Whole(socket.EnergyMeasurements.ApparentPowerL2?.Watts)
+        },
+        new()
+        {
+            KeySuffix = "apparent_power_l3", Name = "Apparent power L3",
+            Unit = "VA", DeviceClass = "apparent_power", StateClass = Measurement,
+            SocketValue = socket => Whole(socket.EnergyMeasurements.ApparentPowerL3?.Watts)
+        },
+        new()
+        {
+            KeySuffix = "reactive_power_l1", Name = "Reactive power L1",
+            Unit = "var", DeviceClass = "reactive_power", StateClass = Measurement,
+            SocketValue = socket => Whole(socket.EnergyMeasurements.ReactivePowerL1?.Watts)
+        },
+        new()
+        {
+            KeySuffix = "reactive_power_l2", Name = "Reactive power L2",
+            Unit = "var", DeviceClass = "reactive_power", StateClass = Measurement,
+            SocketValue = socket => Whole(socket.EnergyMeasurements.ReactivePowerL2?.Watts)
+        },
+        new()
+        {
+            KeySuffix = "reactive_power_l3", Name = "Reactive power L3",
+            Unit = "var", DeviceClass = "reactive_power", StateClass = Measurement,
+            SocketValue = socket => Whole(socket.EnergyMeasurements.ReactivePowerL3?.Watts)
+        },
+        new()
+        {
+            KeySuffix = "real_energy_delivered_l1", Name = "Energy delivered L1",
+            Unit = "kWh", DeviceClass = "energy", StateClass = TotalIncreasing,
+            SocketValue = socket => KiloWattHours(socket.EnergyMeasurements.RealEnergyDeliveredL1?.WattHours)
+        },
+        new()
+        {
+            KeySuffix = "real_energy_delivered_l2", Name = "Energy delivered L2",
+            Unit = "kWh", DeviceClass = "energy", StateClass = TotalIncreasing,
+            SocketValue = socket => KiloWattHours(socket.EnergyMeasurements.RealEnergyDeliveredL2?.WattHours)
+        },
+        new()
+        {
+            KeySuffix = "real_energy_delivered_l3", Name = "Energy delivered L3",
+            Unit = "kWh", DeviceClass = "energy", StateClass = TotalIncreasing,
+            SocketValue = socket => KiloWattHours(socket.EnergyMeasurements.RealEnergyDeliveredL3?.WattHours)
+        },
+        new()
+        {
+            KeySuffix = "real_energy_consumed_l1", Name = "Energy consumed L1",
+            Unit = "kWh", DeviceClass = "energy", StateClass = TotalIncreasing,
+            SocketValue = socket => KiloWattHours(socket.EnergyMeasurements.RealEnergyConsumedL1?.WattHours)
+        },
+        new()
+        {
+            KeySuffix = "real_energy_consumed_l2", Name = "Energy consumed L2",
+            Unit = "kWh", DeviceClass = "energy", StateClass = TotalIncreasing,
+            SocketValue = socket => KiloWattHours(socket.EnergyMeasurements.RealEnergyConsumedL2?.WattHours)
+        },
+        new()
+        {
+            KeySuffix = "real_energy_consumed_l3", Name = "Energy consumed L3",
+            Unit = "kWh", DeviceClass = "energy", StateClass = TotalIncreasing,
+            SocketValue = socket => KiloWattHours(socket.EnergyMeasurements.RealEnergyConsumedL3?.WattHours)
+        },
+        new()
+        {
+            // The Energy value object holds VAh here. Home Assistant has no device class for it.
+            KeySuffix = "apparent_energy_sum", Name = "Apparent energy",
+            Unit = "VAh", StateClass = TotalIncreasing,
+            SocketValue = socket => Whole(socket.EnergyMeasurements.ApparentEnergySum?.WattHours)
+        },
+        new()
+        {
+            KeySuffix = "apparent_energy_l1", Name = "Apparent energy L1",
+            Unit = "VAh", StateClass = TotalIncreasing,
+            SocketValue = socket => Whole(socket.EnergyMeasurements.ApparentEnergyL1?.WattHours)
+        },
+        new()
+        {
+            KeySuffix = "apparent_energy_l2", Name = "Apparent energy L2",
+            Unit = "VAh", StateClass = TotalIncreasing,
+            SocketValue = socket => Whole(socket.EnergyMeasurements.ApparentEnergyL2?.WattHours)
+        },
+        new()
+        {
+            KeySuffix = "apparent_energy_l3", Name = "Apparent energy L3",
+            Unit = "VAh", StateClass = TotalIncreasing,
+            SocketValue = socket => Whole(socket.EnergyMeasurements.ApparentEnergyL3?.WattHours)
+        },
+        new()
+        {
+            KeySuffix = "reactive_energy_l1", Name = "Reactive energy L1",
+            Unit = "varh", DeviceClass = "reactive_energy", StateClass = Total,
+            SocketValue = socket => Whole(socket.EnergyMeasurements.ReactiveEnergyL1?.WattHours)
+        },
+        new()
+        {
+            KeySuffix = "reactive_energy_l2", Name = "Reactive energy L2",
+            Unit = "varh", DeviceClass = "reactive_energy", StateClass = Total,
+            SocketValue = socket => Whole(socket.EnergyMeasurements.ReactiveEnergyL2?.WattHours)
+        },
+        new()
+        {
+            KeySuffix = "reactive_energy_l3", Name = "Reactive energy L3",
+            Unit = "varh", DeviceClass = "reactive_energy", StateClass = Total,
+            SocketValue = socket => Whole(socket.EnergyMeasurements.ReactiveEnergyL3?.WattHours)
+        },
+
         // --- diagnostic, disabled by default ---
         new()
         {
@@ -279,6 +441,29 @@ internal static class MqttEntityCatalog
             // A bit mask: 1 initialised, 2 updated, 4 warning, 8 error.
             KeySuffix = "meter_state", Name = "Meter state", Diagnostic = true, SuggestedDisplayPrecision = 0,
             SocketValue = socket => (long)socket.EnergyMeasurements.MeterState
+        },
+        new()
+        {
+            // How the energy meter is connected (register 305).
+            KeySuffix = MeterTypeSuffix, Name = "Meter type",
+            DeviceClass = "enum", Options = MeterTypeNames.Options, Diagnostic = true,
+            SocketValue = socket => MeterTypeNames.ToOption(socket.EnergyMeasurements.MeterType)
+        },
+        new()
+        {
+            // The charger's own number: 0 RTU, 1 TCP/IP, 2 UDP, 3 P1, 4 other.
+            KeySuffix = MeterTypeSuffix + "_code", Name = "Meter type code",
+            Diagnostic = true, SuggestedDisplayPrecision = 0,
+            SocketValue = socket => Enum.IsDefined(socket.EnergyMeasurements.MeterType)
+                ? (long)(int)socket.EnergyMeasurements.MeterType
+                : null
+        },
+        new()
+        {
+            // Register 301-304: how long ago the meter last delivered a measurement.
+            KeySuffix = "meter_last_value_age", Name = "Meter value age",
+            Unit = "s", DeviceClass = "duration", StateClass = Measurement, Diagnostic = true, Volatile = true,
+            SocketValue = socket => Rounded(socket.EnergyMeasurements.MeterLastValueTimestamp.TotalSeconds, 1)
         },
         new()
         {
@@ -363,8 +548,30 @@ internal static class MqttEntityCatalog
         // "+ 0.0" turns a negative zero into a plain zero (it would be written as "-0").
         => value is { } known ? Math.Round((double)known, decimals, MidpointRounding.AwayFromZero) + 0.0 : null;
 
+    private static object? Rounded(double? value, int decimals)
+        => value is { } known ? Math.Round(known, decimals, MidpointRounding.AwayFromZero) + 0.0 : null;
+
     private static object? KiloWattHours(double? wattHours)
         => wattHours is { } known ? Math.Round(known / 1000.0, 3, MidpointRounding.AwayFromZero) + 0.0 : null;
+}
+
+/// <summary>
+/// The text values of the meter type (register 305). PUBLIC INTERFACE, like the charging state.
+/// </summary>
+internal static class MeterTypeNames
+{
+    /// <summary>In the order of <see cref="MeterType"/> (codes 0 to 4).</summary>
+    public static IReadOnlyList<string> Options { get; } = ["rtu", "tcp_ip", "udp", "p1", "other"];
+
+    public static string? ToOption(MeterType type) => type switch
+    {
+        MeterType.Rtu => "rtu",
+        MeterType.TcpIp => "tcp_ip",
+        MeterType.Udp => "udp",
+        MeterType.P1 => "p1",
+        MeterType.Other => "other",
+        _ => null
+    };
 }
 
 /// <summary>

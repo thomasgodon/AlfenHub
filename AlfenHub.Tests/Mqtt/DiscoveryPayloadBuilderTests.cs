@@ -38,8 +38,37 @@ public class DiscoveryPayloadBuilderTests
         { "real_power_l2", "sensor", "Power L2", "W", "power", "measurement", false, false },
         { "real_power_l3", "sensor", "Power L3", "W", "power", "measurement", false, false },
         { "charge_phases", "sensor", "Charging phases", null, null, null, false, false },
+        { "voltage_l1_l2", "sensor", "Voltage L1-L2", "V", "voltage", "measurement", false, false },
+        { "voltage_l2_l3", "sensor", "Voltage L2-L3", "V", "voltage", "measurement", false, false },
+        { "voltage_l3_l1", "sensor", "Voltage L3-L1", "V", "voltage", "measurement", false, false },
+        { "current_n", "sensor", "Current N", "A", "current", "measurement", false, false },
+        { "power_factor_l1", "sensor", "Power factor L1", null, "power_factor", "measurement", false, false },
+        { "power_factor_l2", "sensor", "Power factor L2", null, "power_factor", "measurement", false, false },
+        { "power_factor_l3", "sensor", "Power factor L3", null, "power_factor", "measurement", false, false },
+        { "apparent_power_l1", "sensor", "Apparent power L1", "VA", "apparent_power", "measurement", false, false },
+        { "apparent_power_l2", "sensor", "Apparent power L2", "VA", "apparent_power", "measurement", false, false },
+        { "apparent_power_l3", "sensor", "Apparent power L3", "VA", "apparent_power", "measurement", false, false },
+        { "reactive_power_l1", "sensor", "Reactive power L1", "var", "reactive_power", "measurement", false, false },
+        { "reactive_power_l2", "sensor", "Reactive power L2", "var", "reactive_power", "measurement", false, false },
+        { "reactive_power_l3", "sensor", "Reactive power L3", "var", "reactive_power", "measurement", false, false },
+        { "real_energy_delivered_l1", "sensor", "Energy delivered L1", "kWh", "energy", "total_increasing", false, false },
+        { "real_energy_delivered_l2", "sensor", "Energy delivered L2", "kWh", "energy", "total_increasing", false, false },
+        { "real_energy_delivered_l3", "sensor", "Energy delivered L3", "kWh", "energy", "total_increasing", false, false },
+        { "real_energy_consumed_l1", "sensor", "Energy consumed L1", "kWh", "energy", "total_increasing", false, false },
+        { "real_energy_consumed_l2", "sensor", "Energy consumed L2", "kWh", "energy", "total_increasing", false, false },
+        { "real_energy_consumed_l3", "sensor", "Energy consumed L3", "kWh", "energy", "total_increasing", false, false },
+        { "apparent_energy_sum", "sensor", "Apparent energy", "VAh", null, "total_increasing", false, false },
+        { "apparent_energy_l1", "sensor", "Apparent energy L1", "VAh", null, "total_increasing", false, false },
+        { "apparent_energy_l2", "sensor", "Apparent energy L2", "VAh", null, "total_increasing", false, false },
+        { "apparent_energy_l3", "sensor", "Apparent energy L3", "VAh", null, "total_increasing", false, false },
+        { "reactive_energy_l1", "sensor", "Reactive energy L1", "varh", "reactive_energy", "total", false, false },
+        { "reactive_energy_l2", "sensor", "Reactive energy L2", "varh", "reactive_energy", "total", false, false },
+        { "reactive_energy_l3", "sensor", "Reactive energy L3", "varh", "reactive_energy", "total", false, false },
         { "mode3_state_code", "sensor", "Charging state code", null, null, null, false, true },
         { "meter_state", "sensor", "Meter state", null, null, null, false, true },
+        { "meter_type", "sensor", "Meter type", null, "enum", null, false, true },
+        { "meter_type_code", "sensor", "Meter type code", null, null, null, false, true },
+        { "meter_last_value_age", "sensor", "Meter value age", "s", "duration", "measurement", false, true },
         { "operative", "binary_sensor", "Operative", null, null, null, false, true },
         { "safe_current", "sensor", "Safe current", "A", "current", "measurement", false, true },
         { "slave_max_current_valid", "binary_sensor", "Max current setpoint valid", null, null, null, false, true },
@@ -134,7 +163,7 @@ public class DiscoveryPayloadBuilderTests
     {
         var keys = Root(Build()).GetProperty("cmps").EnumerateObject().Select(component => component.Name).ToList();
 
-        Assert.Equal(31, keys.Count);
+        Assert.Equal(60, keys.Count);
         Assert.Equal("station_temperature", keys[0]);
         Assert.Equal("station_active_max_current", keys[1]);
         Assert.Equal(
@@ -228,6 +257,18 @@ public class DiscoveryPayloadBuilderTests
     }
 
     [Fact]
+    public void MeterType_IsAnEnumSensorWithItsFiveOptions()
+    {
+        var component = Component(Build(), "socket1_meter_type");
+
+        Assert.Equal(
+            ["rtu", "tcp_ip", "udp", "p1", "other"],
+            component.GetProperty("options").EnumerateArray().Select(option => option.GetString()));
+        Assert.False(component.TryGetProperty("unit_of_measurement", out _));
+        Assert.False(component.TryGetProperty("state_class", out _));
+    }
+
+    [Fact]
     public void Number_HasItsCommandTopic_ItsRange_AndTakesItsStateFromItsOwnKey()
     {
         var number = Component(Build(limit: 16), "socket1_slave_max_current");
@@ -271,6 +312,7 @@ public class DiscoveryPayloadBuilderTests
     [InlineData("socket1_charge_phases")]
     [InlineData("socket1_mode3_state_code")]
     [InlineData("socket1_meter_state")]
+    [InlineData("socket1_meter_type_code")]
     public void PlainIntegerSensors_ExpectANumber_SoNullShowsAsUnknown(string key)
     {
         Assert.Equal(0, Component(Build(), key).GetProperty("suggested_display_precision").GetInt32());
@@ -290,7 +332,7 @@ public class DiscoveryPayloadBuilderTests
     {
         var components = Root(Build(socketCount: 2, limit: 32)).GetProperty("cmps");
 
-        Assert.Equal(60, components.EnumerateObject().Count());
+        Assert.Equal(118, components.EnumerateObject().Count());
 
         var first = components.GetProperty("socket1_real_power_sum");
         var second = components.GetProperty("socket2_real_power_sum");

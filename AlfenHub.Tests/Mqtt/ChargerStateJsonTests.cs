@@ -16,8 +16,17 @@ public class ChargerStateJsonTests
         "actual_applied_max_current", "current_sum", "power_factor_sum", "frequency",
         "apparent_power_sum", "reactive_power_sum", "real_energy_consumed_sum", "reactive_energy_sum",
         "voltage_l1", "voltage_l2", "voltage_l3", "current_l1", "current_l2", "current_l3",
-        "real_power_l1", "real_power_l2", "real_power_l3", "charge_phases", "mode3_state_code",
-        "meter_state", "operative", "safe_current", "slave_max_current_valid",
+        "real_power_l1", "real_power_l2", "real_power_l3", "charge_phases",
+        "voltage_l1_l2", "voltage_l2_l3", "voltage_l3_l1", "current_n",
+        "power_factor_l1", "power_factor_l2", "power_factor_l3",
+        "apparent_power_l1", "apparent_power_l2", "apparent_power_l3",
+        "reactive_power_l1", "reactive_power_l2", "reactive_power_l3",
+        "real_energy_delivered_l1", "real_energy_delivered_l2", "real_energy_delivered_l3",
+        "real_energy_consumed_l1", "real_energy_consumed_l2", "real_energy_consumed_l3",
+        "apparent_energy_sum", "apparent_energy_l1", "apparent_energy_l2", "apparent_energy_l3",
+        "reactive_energy_l1", "reactive_energy_l2", "reactive_energy_l3",
+        "mode3_state_code", "meter_state", "meter_type", "meter_type_code", "meter_last_value_age",
+        "operative", "safe_current", "slave_max_current_valid",
         "slave_max_current_valid_time", "slave_max_current_accounted_for"
     ];
 
@@ -197,6 +206,49 @@ public class ChargerStateJsonTests
     }
 
     [Fact]
+    public void Build_WritesTheRestOfTheMeter_InTheUnitsAndDecimalsOfTheCatalogue()
+    {
+        var root = Parse(ChargerStateJson.Build(
+            ChargerFactory.CreateSingleSocket(realPower: 3600f, realEnergyDelivered: 3000d)));
+
+        Assert.Equal(400, root.GetProperty("socket1_voltage_l1_l2").GetInt32());
+        Assert.Equal(401, root.GetProperty("socket1_voltage_l2_l3").GetInt32());
+        Assert.Equal(399, root.GetProperty("socket1_voltage_l3_l1").GetInt32());
+        Assert.Equal(0.2, root.GetProperty("socket1_current_n").GetDouble());
+        Assert.Equal(0.98, root.GetProperty("socket1_power_factor_l1").GetDouble());
+        Assert.Equal(0.97, root.GetProperty("socket1_power_factor_l2").GetDouble());
+        Assert.Equal(0.99, root.GetProperty("socket1_power_factor_l3").GetDouble());
+        Assert.Equal(1220, root.GetProperty("socket1_apparent_power_l1").GetInt32()); // VA, whole
+        Assert.Equal(7, root.GetProperty("socket1_reactive_power_l2").GetInt32());    // var, whole
+        Assert.Equal(6, root.GetProperty("socket1_reactive_power_l3").GetInt32());
+        Assert.Equal(1, root.GetProperty("socket1_real_energy_delivered_l1").GetDouble()); // kWh
+        Assert.Equal(0, root.GetProperty("socket1_real_energy_consumed_l3").GetDouble());
+        Assert.Equal(30, root.GetProperty("socket1_apparent_energy_sum").GetInt32());  // VAh, whole
+        Assert.Equal(10, root.GetProperty("socket1_apparent_energy_l2").GetInt32());
+        Assert.Equal(4, root.GetProperty("socket1_reactive_energy_l1").GetInt32());    // varh, whole
+        Assert.Equal(0.3, root.GetProperty("socket1_meter_last_value_age").GetDouble()); // 250 ms
+    }
+
+    [Theory]
+    [InlineData(MeterType.Rtu, "rtu", 0)]
+    [InlineData(MeterType.TcpIp, "tcp_ip", 1)]
+    [InlineData(MeterType.Udp, "udp", 2)]
+    [InlineData(MeterType.P1, "p1", 3)]
+    [InlineData(MeterType.Other, "other", 4)]
+    public void Build_MeterTypeValuesArePublicInterface(MeterType type, string text, int code)
+    {
+        var known = ChargerFactory.CreateSingleSocket().Sockets.Single();
+        var socket = new Socket(known.Id, known.EnergyMeasurements with { MeterType = type }, known.Status);
+        var charger = Charger.FromSnapshot(new ElectricCurrent(16f), new Temperature(20f), 0, 1, [socket]);
+
+        var root = Parse(ChargerStateJson.Build(charger));
+
+        Assert.Equal(text, root.GetProperty("socket1_meter_type").GetString());
+        Assert.Equal(code, root.GetProperty("socket1_meter_type_code").GetInt32());
+        Assert.Equal(text, MeterTypeNames.Options[code]);
+    }
+
+    [Fact]
     public void Build_WritesAnUnknownValueAsNull_NeverZero()
     {
         var root = Parse(ChargerStateJson.Build(ChargerFactory.CreateSingleSocketWithUnknownReadings()));
@@ -210,7 +262,16 @@ public class ChargerStateJsonTests
             "socket1_apparent_power_sum", "socket1_reactive_power_sum", "socket1_real_energy_consumed_sum",
             "socket1_reactive_energy_sum", "socket1_voltage_l1", "socket1_voltage_l2", "socket1_voltage_l3",
             "socket1_current_l1", "socket1_current_l2", "socket1_current_l3",
-            "socket1_real_power_l1", "socket1_real_power_l2", "socket1_real_power_l3", "socket1_safe_current"
+            "socket1_real_power_l1", "socket1_real_power_l2", "socket1_real_power_l3", "socket1_safe_current",
+            "socket1_voltage_l1_l2", "socket1_voltage_l2_l3", "socket1_voltage_l3_l1", "socket1_current_n",
+            "socket1_power_factor_l1", "socket1_power_factor_l2", "socket1_power_factor_l3",
+            "socket1_apparent_power_l1", "socket1_apparent_power_l2", "socket1_apparent_power_l3",
+            "socket1_reactive_power_l1", "socket1_reactive_power_l2", "socket1_reactive_power_l3",
+            "socket1_real_energy_delivered_l1", "socket1_real_energy_delivered_l2", "socket1_real_energy_delivered_l3",
+            "socket1_real_energy_consumed_l1", "socket1_real_energy_consumed_l2", "socket1_real_energy_consumed_l3",
+            "socket1_apparent_energy_sum", "socket1_apparent_energy_l1", "socket1_apparent_energy_l2",
+            "socket1_apparent_energy_l3", "socket1_reactive_energy_l1", "socket1_reactive_energy_l2",
+            "socket1_reactive_energy_l3"
         ];
 
         foreach (var key in unknown)
